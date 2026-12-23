@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Practice player</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#16181c">
+<meta name="apple-mobile-web-app-title" content="Practice">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="songs" class="screen">
+  <div class="head"><h1>Songs</h1><button id="edit" class="link">Edit</button></div>
+  <input id="find" type="search" placeholder="Find a song" aria-label="Find a song">
+  <div id="list" class="grow"></div>
+  <p id="note" class="soft" role="status"></p>
+  <label class="big go" id="addlabel">Add songs<input id="add" type="file" multiple></label>
+  <button id="report" class="link quiet">Copy a report for Claude</button>
+</main>
+
+<main id="player" class="screen" hidden>
+  <div class="bar">
+    <button id="back" class="link"><svg width="10" height="18" viewBox="0 0 10 18" aria-hidden="true"><path d="M8.5 1.5L1.500 9l7 7.500"/></svg>Songs</button>
+    <h1 id="title"></h1>
+    <span id="time" class="num soft"></span>
+  </div>
+  <p id="msg" role="status" hidden></p>
+
+  <section id="tab-song" class="grow pane">
+    <div class="wave"><canvas id="wave"></canvas><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the song"></div>
+    <div class="two"><button id="loopset" class="btn"></button><button id="loopoff" class="btn">Clear the loop</button></div>
+    <div id="nudge" class="nudge" hidden>
+      <span>Start<button data-n="0,-1" aria-label="Loop start earlier">−</button><button data-n="0,1" aria-label="Loop start later">+</button></span>
+      <span>End<button data-n="1,-1" aria-label="Loop end earlier">−</button><button data-n="1,1" aria-label="Loop end later">+</button></span>
+    </div>
+    <div class="head small"><h2>My loops</h2><button id="snap" class="link" aria-pressed="true"></button></div>
+    <div id="loops" class="grow scroll"></div>
+  </section>
+
+  <section id="tab-parts" class="grow pane" hidden>
+    <div class="seg"><button data-mode="vol">Volume</button><button data-mode="pan">Left and right</button></div>
+    <div id="parts" class="grow"></div>
+    <div class="two"><button id="original" class="btn">Hear the original</button><button id="allback" class="btn">Put all back</button></div>
+  </section>
+
+  <footer>
+    <div class="two">
+      <button class="pill opens"><b id="speedText" class="num"></b><span id="bpmText" class="soft num"></span></button>
+      <button class="pill opens"><b id="keyText"></b><span id="semiText" class="soft num"></span></button>
+    </div>
+    <div class="transport">
+      <button id="earlier" aria-label="Back a little"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M14 7l-8 8 8 8M24 7l-8 8 8 8"/></svg></button>
+      <button id="play" aria-label="Play"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path id="playshape"/></svg></button>
+      <button id="again" aria-label="Back to the start of the loop, or of the song"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M7 7v16M23 7l-10 8 10 8z"/></svg></button>
+    </div>
+    <div class="seg flat"><button data-tab="song">Song</button><button data-tab="parts">Parts</button></div>
+  </footer>
+</main>
+
+<div id="sheet" hidden>
+  <button id="shade" aria-label="Close speed and key"></button>
+  <div class="card" role="dialog" aria-label="Speed and key">
+    <div class="head small"><h2>Speed</h2><button id="done" class="link">Done</button></div>
+    <div class="head"><output id="speedBig" class="num"></output><label class="soft"><input id="bpm" type="number" inputmode="numeric" aria-label="Beats per minute"> bpm</label></div>
+    <input id="speed" type="range" min="40" max="150" aria-label="Speed">
+    <div id="quick" class="four"></div>
+    <label class="line">5% faster each time round, up to 100%<input id="climb" type="checkbox"></label>
+    <div class="head small rule"><h2>Key</h2><span id="keyNote" class="soft"></span></div>
+    <div id="keys" class="six"></div>
+    <details><summary>The Mini guessed wrong?</summary>
+      <div class="line">The beat is really<span><button id="half" class="btn">Half</button> <button id="twice" class="btn">Double</button></span></div>
+      <label class="line">The song is really in<select id="songkey"></select></label></details>
+  </div>
+</div>
+
+<script src="SignalsmithStretch.js"></script>
+<script src="tune.js"></script>
+<script src="store.js"></script>
+<script src="sound.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
