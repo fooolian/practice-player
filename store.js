@@ -15,6 +15,7 @@ const allSongs=async()=>wait((await openStore()).transaction('songs').objectStor
 async function write(fn){const t=(await openStore()).transaction(['songs','files'],'readwrite');fn(t.objectStore('songs'),t.objectStore('files'));
   return new Promise((yes,no)=>{t.oncomplete=()=>yes();t.onerror=t.onabort=()=>no(t.error||new Error('not saved'))})}
 const saveSong=s=>write(songs=>songs.put(s));
+const removeAll=()=>write((songs,files)=>{songs.clear();files.clear()});
 const removeSong=id=>write((songs,files)=>{songs.delete(id);files.delete(id)});
 
 async function readDetails(file){
@@ -34,8 +35,8 @@ async function addFile(file){
   return s;
 }
 /* Turns a song into parts: 16-bit, one pair of channels each. Short pieces, one at a time, so memory never jumps. */
-async function decodeSong(id,progress){
-  const blob=await get('files',id); if(!blob) throw new Error('its sound isn’t on this phone');
+async function decodeSong(id,progress,given){ // 'given': the file itself, for splitter-compare
+  const blob=given||await get('files',id); if(!blob) throw new Error('its sound isn’t on this phone');
   const {details:d,start}=await readDetails(blob), dec=new OfflineAudioContext(2,1,RATE), total=d.parts.reduce((n,p)=>n+p.pieces.length,0); let done=0;
   const parts=[];
   for(const p of d.parts){
