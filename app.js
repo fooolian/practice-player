@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='2', $=id=>document.getElementById(id);
+const VERSION='3', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1'};
@@ -35,8 +35,8 @@ $('add').onchange=async e=>{
 };
 $('report').onclick=async()=>{
   const est=await navigator.storage?.estimate?.().catch(()=>null), kept=await navigator.storage?.persisted?.().catch(()=>null);
-  const t=['Practice player report, v'+VERSION,navigator.userAgent,est?`Storage: ${Math.round(est.usage/1e6)} MB used of ${Math.round(est.quota/1e6)} MB, ${kept?'kept':'may be cleared'}`:'','',...mem].join('\n');
-  try{await navigator.clipboard.writeText(t);$('note').textContent='Copied. Paste it into the practice app’s Code session.'}catch(e){$('note').textContent='Couldn’t copy. Try once more.'}
+  const t=['Groovefool report, v'+VERSION,navigator.userAgent,est?`Storage: ${Math.round(est.usage/1e6)} MB used of ${Math.round(est.quota/1e6)} MB, ${kept?'kept':'may be cleared'}`:'','',...mem].join('\n');
+  try{await navigator.clipboard.writeText(t);$('note').textContent='Copied. Paste it into Groovefool’s Code session.'}catch(e){$('note').textContent='Couldn’t copy. Try once more.'}
 };
 
 /* ---- opening one ---- */

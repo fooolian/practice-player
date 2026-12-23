@@ -1,4 +1,4 @@
-# Practice player
+# Groovefool
 
 A player for practising along with songs split into parts: speed, key, loops and a mixer. It runs as a Home Screen page on an iPhone and works offline. It holds no music: songs are added from your own files and stay on your device.
 
