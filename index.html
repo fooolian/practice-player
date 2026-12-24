@@ -36,12 +36,12 @@
   <section id="tab-song" class="grow pane">
     <div class="wave near" id="near" aria-hidden="true"><canvas id="close"></canvas></div>
     <div class="wave whole" id="whole"><canvas id="wave"></canvas><input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position in the song, in seconds"></div>
-    <div class="two"><button id="loopset" class="btn"></button><button id="loopoff" class="btn">Clear the loop</button></div>
+    <div class="seg"><button data-list="sections">Sections</button><button data-list="loops">My loops</button></div>
+    <div id="loopset2" class="two"><button id="loopset" class="btn"></button><button id="loopoff" class="btn">Clear the loop</button></div>
     <div id="nudge" class="nudge" hidden>
       <span>Start<button data-n="0,-1" aria-label="Loop start earlier">−</button><button data-n="0,1" aria-label="Loop start later">+</button></span>
       <span>End<button data-n="1,-1" aria-label="Loop end earlier">−</button><button data-n="1,1" aria-label="Loop end later">+</button></span>
     </div>
-    <div class="head small"><h2>My loops</h2><button id="snap" class="link" aria-pressed="true"></button></div>
     <div id="loops" class="grow scroll"></div>
   </section>
 
@@ -59,7 +59,7 @@
     <div class="transport">
       <button id="earlier" aria-label="Back a little"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M14 7l-8 8 8 8M24 7l-8 8 8 8"/></svg></button>
       <button id="play" aria-label="Play"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path id="playshape"/></svg></button>
-      <button id="again" aria-label="Back to the start of the loop, or of the song"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M7 7v16M23 7l-10 8 10 8z"/></svg></button>
+      <button id="again" aria-label="Back to the start of the loop, or of the section"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M7 7v16M23 7l-10 8 10 8z"/></svg></button>
     </div>
     <div class="seg flat"><button data-tab="song">Song</button><button data-tab="parts">Parts</button></div>
   </footer>

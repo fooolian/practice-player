@@ -48,3 +48,5 @@ footer{background:var(--card);border-top:1px solid #2b2f37;padding:12px 16px max
 .line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}.line input{width:26px;height:26px;accent-color:var(--go)}.line select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--raise);padding:0 10px}
 .rule{border-top:1px solid var(--line);padding-top:6px}.six button{min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--raise);font-size:18px;font-weight:600;line-height:1.200}.six small{display:block;font-size:13px;font-weight:400}
 summary{min-height:44px;display:flex;align-items:center;color:var(--soft);font-size:15px;cursor:pointer}
+#loops .sec{position:relative;background:linear-gradient(#343943,#343943) no-repeat 0 0/var(--p,0%) 100% var(--card);overflow:hidden}#loops .sec.on{background-image:linear-gradient(var(--tint),var(--tint))}
+#loops .pen{width:auto;padding:0 6px;font-size:14px}#loops .two{margin:4px 0}.mid{margin:auto}.nudge button:disabled{opacity:.3}

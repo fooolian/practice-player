@@ -1,12 +1,12 @@
 'use strict';
-const VERSION='4', $=id=>document.getElementById(id);
+const VERSION='5', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1'};
 const el=(tag,o={},...kids)=>{const e=Object.assign(document.createElement(tag),o);e.append(...kids);return e};
 const press=(b,on)=>b.setAttribute('aria-pressed',String(!!on));
-let song=null, my=null, peaks=[], tab='song', mode='vol', from=null, busy=false, wanted=false, editing=false;
-// my: what you've set for this song. {speed,semis,pos,snap,climb,loops:[{name,a,b}],mix:{Drums:{vol,pan,off}},solo,bpm,key}
+let song=null, my=null, peaks=[], tab='song', list='sections', mode='vol', from=null, busy=false, wanted=false, editing=false;
+// my: what you've set for this song. {speed,semis,pos,snap,climb,loops:[{name,a,b}],sections:[{a,name}] once you've changed the Mini's guess,mix:{Drums:{vol,pan,off}},solo,bpm,key}
 log(`--- opened, ${navigator.standalone||matchMedia('(display-mode: standalone)').matches?'from the Home Screen':'in a browser'}, ${navigator.onLine?'online':'no signal'}, v${VERSION}`);
 
 /* ---- songs ---- */
@@ -72,14 +72,15 @@ async function go(on=!playing){
 }
 $('play').onclick=()=>{restarts=0;if(busy){wanted=!wanted;draw()}else go()}; // tapped while still opening: it starts when ready
 $('earlier').onclick=()=>{let p=pos-60/bpm()*4;const l=settings.loop;if(l&&p<l[0])p=l[0];jump(p);tick()};
-$('again').onclick=()=>{jump(settings.loop?settings.loop[0]:0);tick()};
+$('again').onclick=()=>{ // like a skip-back button: this section's start, or the one before if you're already there
+  const l=settings.loop; if(l) jump(l[0]); else{const s=secs(),i=here();jump(pos-s[i].a<1.5&&i?s[i-1].a:s[i].a)} tick()};
 function media(){try{const m=navigator.mediaSession;m.metadata=new MediaMetadata({title:song.title,artist:song.artist||''});m.setActionHandler('play',()=>go(true));m.setActionHandler('pause',()=>go(false));m.setActionHandler('previoustrack',()=>$('again').onclick())}catch(e){}}
 function tick(){
   if($('player').hidden||!song) return; follow();
   if(playing&&rounds&&my.climb&&settings.speed<100){setSpeed(Math.min(100,settings.speed+5));rounds=0}
   if(playing&&!settings.loop&&pos>=length){go(false).then(()=>{pos=0;my.pos=0})}
   if(stalled()&&!busy){log('the sound stalled');if(restarts++<2){keepLoop=settings.loop;openSong(song,pos,true)}else{seen.at=Date.now();say('The phone keeps stopping the sound. Close the player and open it again.')}}
-  wave();
+  wave(); progress();
 }
 setInterval(tick,80);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(song&&my){my.pos=pos;clearTimeout(saving);song.my=my;if(song!==EXAMPLE&&!$('player').hidden)saveSong(song).catch(()=>{})}checkRun()}else if(playing){log('back; sound '+ctx.state);if(ctx.state!=='running')ctx.resume().catch(()=>{})}});
@@ -102,6 +103,7 @@ function wave(){
   const b=board('wave'); if(!b) return; const {g,w,h}=b,x=t=>t/length*w;
   if(l){g.fillStyle='#2b5a4e';g.fillRect(x(l[0]),0,Math.max(2,x(l[1]-l[0])),h)}
   const n=Math.floor(w/3); for(let i=0;i<n&&peaks.length;i++){let m=0;for(let j=Math.floor(i/n*peaks.length);j<(i+1)/n*peaks.length;j++)m=Math.max(m,peaks[j]);const y=Math.max(2,m*(h-12));g.fillStyle=i*3<x(at)?'#4fc3a1':'#6b727d';g.fillRect(i*3,(h-y)/2,2,y)}
+  g.fillStyle='#e6e8eb'; for(const s of secs().slice(1)){g.fillRect(x(s.a),0,1,7);g.fillRect(x(s.a),h-7,1,7)}
   g.fillStyle='#fff'; g.fillRect(Math.max(0,Math.min(w-2,x(at)-1)),0,2,h); closeView();
 }
 function closeView(){
@@ -112,6 +114,7 @@ function closeView(){
   if(beats){for(const t of beats)if(t>a&&t<z)g.fillRect(x(t),0,1,h)}else for(let i=Math.max(0,Math.ceil(a/q));i*q<Math.min(z,length);i++)g.fillRect(x(i*q),0,1,h);
   if(fine){const size=3/per; for(let k=Math.max(0,Math.floor(a/size));k*size<Math.min(z,length);k++){let m=0;for(let j=Math.floor(k*size*FINE),e=Math.max(j+1,(k+1)*size*FINE);j<e&&j<fine.length;j++)m=Math.max(m,fine[j]);const y=Math.max(2,m*(h-20));g.fillStyle=k*size<at?'#4fc3a1':'#8a919c';g.fillRect(x(k*size),(h-y)/2,2,y)}}
   if(l){g.fillStyle='#4fc3a1';for(const t of settings.loop||[from])g.fillRect(x(t)-1,0,2,h)}
+  g.font='500 12px -apple-system,system-ui,sans-serif'; g.textBaseline='top'; secs().forEach((s,i)=>{if(s.a<a-span||s.a>z)return;const n=called(i),X=x(s.a);g.fillStyle='#1f2228';g.fillRect(X,0,g.measureText(n).width+10,17);g.fillStyle='#e6e8eb';if(i)g.fillRect(X,0,1,h);g.fillText(n,X+5,3)});
   g.fillStyle='#fff'; g.fillRect(w/2-1,0,2,h);
 }
 /* Smooth while playing: the close-up moves too fast for the ordinary 12 times a second. */
@@ -148,16 +151,55 @@ $('loopset').onclick=()=>{
 $('loopoff').onclick=()=>{settings.loop=null;from=null;change({active:playing,input:pos});draw()};
 document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{
   const l=settings.loop;if(!l)return;const [end,d]=b.dataset.n.split(',').map(Number),was=[...l],n=[...l];n[end]=step(n[end],d);
+  const i=list==='sections'?picked():-1; if(i>=0){moveEdge(i+end,n[end]);return}
   if(setLoop(...n)){const s=my.loops.find(x=>x.a===was[0]&&x.b===was[1]);if(s){[s.a,s.b]=settings.loop;keep()}}draw()});
-$('snap').onclick=()=>{my.snap=!my.snap;keep();draw()};
+/* ---- sections ----
+   The Mini's guess, until you change something: then your own copy, which always wins. Each runs until the next begins.
+   Sections with the same name count as the same music, and are numbered on the screen. */
+const secs=()=>my?.sections||(song?.sections?.length?song.sections:[{a:0,name:'A'}]), ends=i=>secs()[i+1]?.a??length;
+const called=i=>{const s=secs(),same=s.filter(x=>x.name===s[i].name);return same.length>1?s[i].name+' '+(same.indexOf(s[i])+1):s[i].name};
+const here=()=>Math.max(0,secs().findLastIndex(s=>s.a<=shown()+.01));
+const picked=()=>{const l=settings.loop;return l?secs().findIndex((s,i)=>Math.abs(s.a-l[0])<.01&&Math.abs(ends(i)-l[1])<.01):-1};
+const mine=()=>my.sections??=secs().map(s=>({...s}));
+function loopSection(i){from=null;const s=secs()[i];pos=s.a;settings.loop=[s.a,ends(i)];change({active:playing,input:pos});my.pos=pos;keep();draw()}
+/* Where one section ends the next begins, so moving an edge changes both. */
+function moveEdge(k,t){const s=secs();if(k<1||k>=s.length||t<s[k-1].a+.3||t>ends(k)-.3)return;const i=picked();mine()[k].a=t;keep();setLoop(secs()[i].a,ends(i));draw()}
+function rename(i){
+  const old=secs()[i].name, name=prompt('Name this section',old)?.trim().slice(0,30); if(!name||name===old) return;
+  const s=mine(), others=s.filter((x,j)=>j!==i&&x.name===old);
+  if(others.length&&confirm(`Call the other ${others.length>1?others.length+' “'+old+'” sections':'“'+old+'” section'} “${name}” too?`)) others.forEach(x=>x.name=name);
+  s[i].name=name; keep(); draw();
+}
+function splitHere(){
+  const t=near(pos), i=secs().findLastIndex(s=>s.a<=t); if(i<0||t-secs()[i].a<.3||ends(i)-t<.3){say('Move to where the new section should start, then tap Split here.');setTimeout(()=>say(''),4000);return}
+  const used=new Set(secs().map(s=>s.name)); let c=65; while(used.has(String.fromCharCode(c))&&c<90)c++;
+  const name=prompt('A new section starts here. Name it',String.fromCharCode(c))?.trim().slice(0,30); if(!name) return;
+  const on=picked()===i; mine().splice(i+1,0,{a:t,name}); if(on) settings.loop=null; keep(); if(on) loopSection(i+1); else draw();
+}
+function join(i){if(!i||!confirm(`Join “${called(i)}” onto “${called(i-1)}”?`))return;mine().splice(i,1);keep();loopSection(i-1)}
+function drawSections(){
+  const on=picked();
+  $('loops').replaceChildren(...secs().map((s,i)=>{
+    const b=el('button',{onclick:()=>on===i?$('loopoff').onclick():loopSection(i)},el('b',{textContent:called(i)}),el('span',{className:'soft num',textContent:mmss(s.a)+'–'+mmss(ends(i))})); press(b,on===i);
+    return el('div',{className:'row sec'+(on===i?' on':'')},b,el('button',{className:'more pen',textContent:'Rename',ariaLabel:'Rename '+called(i),onclick:()=>rename(i)}))}),
+    el('div',{className:'two'},el('button',{className:'btn',textContent:'Split here',onclick:splitHere}),el('button',{className:'btn',textContent:'Join to the one before',disabled:on<1,onclick:()=>join(on)})),
+    ...(my.sections&&song.sections?.length?[el('button',{className:'link quiet mid',textContent:'Put back the Mini’s guess',onclick:()=>{if(confirm('Put back the Mini’s guess? Your names and changes to these sections go.')){delete my.sections;settings.loop=null;change({active:playing,input:pos});keep();draw()}}})]:[]));
+}
+/* Shows how far through each section you are. */
+function progress(){if(list!=='sections'||tab!=='song')return;const p=shown(),h=here();document.querySelectorAll('.sec').forEach((r,i)=>{if(i<secs().length)r.style.setProperty('--p',i===h?Math.max(0,Math.min(100,(p-secs()[i].a)/(ends(i)-secs()[i].a)*100)).toFixed(1)+'%':'0%')})}
+document.querySelectorAll('[data-list]').forEach(b=>b.onclick=()=>{list=b.dataset.list;if(list==='sections')from=null;draw();$('loops').scrollTop=0});
 function drawLoops(){
   const l=settings.loop;
   $('loopset').textContent=l?'Save this loop':from!==null?'End the loop here':'Start a loop here'; $('loopset').disabled=!!l&&my.loops.some(x=>x.a===l[0]&&x.b===l[1])||busy;
-  $('loopoff').disabled=!l&&from===null; $('nudge').hidden=!l; press($('snap'),my.snap); $('snap').textContent=my.snap?'Snaps to the beat':'Not snapping';
+  $('loopoff').disabled=!l&&from===null; 
+  const bySection=list==='sections', on=picked(); $('nudge').hidden=!l||bySection&&on<0; $('loopset2').hidden=bySection;
+  document.querySelectorAll('[data-list]').forEach(b=>press(b,b.dataset.list===list)); document.querySelectorAll('[data-n]').forEach(b=>b.disabled=bySection&&(b.dataset.n[0]==='0'?on===0:on===secs().length-1));
+  if(bySection) return drawSections();
+  const snap=el('button',{id:'snap',className:'link quiet mid',textContent:my.snap?'Loops snap to the beat':'Loops don’t snap to the beat',onclick:()=>{my.snap=!my.snap;keep();draw()}}); press(snap,my.snap);
   $('loops').replaceChildren(...(my.loops.length?my.loops.map(x=>{const on=l&&x.a===l[0]&&x.b===l[1];
     const b=el('button',{onclick:()=>{from=null;if(on){$('loopoff').onclick();return}pos=x.a;settings.loop=[x.a,x.b];change({active:playing,input:pos});draw()}},el('b',{textContent:x.name}),el('span',{className:'soft num',textContent:mmss(x.a)+'–'+mmss(x.b)})); press(b,on);
     return el('div',{className:'row'+(on?' on':'')},b,el('button',{className:'more',textContent:'×',ariaLabel:'Remove '+x.name,onclick:()=>{if(confirm(`Remove the loop “${x.name}”?`)){my.loops=my.loops.filter(y=>y!==x);keep();draw()}}}))}):
-    [el('p',{className:'soft',textContent:'None yet. Set a loop above, then save it with a name.'})]));
+    [el('p',{className:'soft',textContent:'None yet. Set a loop above, then save it with a name.'})]),snap);
 }
 
 /* ---- the parts tab ---- */
