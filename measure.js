@@ -60,6 +60,22 @@ const Measure=(()=>{
     if(claps.length>=times.length/2){const v=claps.sort((a,b)=>a-b);return {how:'claps',ms:Math.round(median(v)),spread:Math.round(at(v,.75)-at(v,.25)),heard:v.length,of:times.length}}
     return {how:'nothing',heard:Math.max(good.length,claps.length),of:times.length,bestMatch:+Math.max(...got.map(g=>g.match)).toFixed(2)};
   }
-  return {dB,rms,loud,take,tick,lateness,EDGES};
+  /* How late one sound turns up inside another, when it's only a faint leak under a voice. Both are the same length, on the same clock.
+     Pieces of a fifth of a second are compared at every pitch at once, evened out so the loud ones don't decide, and added up until one answer stands clear.
+     Two different ranges of pitch have to agree, and so do all four quarters (dealt out in turn): one sharp sound, like a tap on the phone, can match by chance, but only in one or two of them. Tuned on real takes (CLAUDE.md, "Finding the leak"). lo, hi: where to look, in ms. Gives null when it can't tell. */
+  async function leak(ref,mic,sr,lo,hi,sure=6,rest=()=>new Promise(r=>setTimeout(r,0))){
+    const seg=8192,n=seg*2,win=Float64Array.from({length:seg},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/seg)),ranges=[[1500,12000],[2500,16000]].map(r=>r.map(f=>Math.round(f*n/sr))),quarters=[0,1,2,3], sums=ranges.map(()=>quarters.map(()=>[new Float64Array(n),new Float64Array(n)]));
+    const mid=Math.round((lo+hi)/2000*sr),from=Math.round(lo*sr/1000)-mid,to=Math.round(hi*sr/1000)-mid,near=Math.round(.003*sr); let used=0,count=-1,best=null;
+    const look=()=>{const found=sums.map(four=>{const each=four.map(([a,b])=>{const re=a.slice(),im=b.slice();fft(re,im);return re}),re=each[0].map((v,k)=>v+each[1][k]+each[2][k]+each[3][k]);let top=0,at=0,sq=0;for(let k=from;k<=to;k++){const v=Math.abs(re[k&(n-1)]);sq+=v*v;if(v>top){top=v;at=k}}let next=0;for(let k=from;k<=to;k++)if(Math.abs(k-at)>near)next=Math.max(next,Math.abs(re[k&(n-1)]));const r=Math.sqrt(sq/(to-from+1)),K=at&(n-1),way=Math.sign(re[K]),least=Math.min(...each.map(e=>{let q=0;for(let k=from;k<=to;k++)q+=e[k&(n-1)]**2;return way*e[K]/Math.sqrt(q/(to-from+1))}));return {ms:(at+mid)/sr*1000,top:top/r,next:next/r,least}});
+      const [p,q]=found; best={ms:+((p.ms+q.ms)/2).toFixed(1),top:+Math.min(p.top,q.top).toFixed(1),clear:+Math.min(p.top/p.next,q.top/q.next).toFixed(2),apart:+Math.abs(p.ms-q.ms).toFixed(1),least:+Math.min(p.least,q.least).toFixed(1)}; return best.top>=sure&&best.clear>=1.3&&best.apart<=2&&best.least>=1.2};
+    for(let s=0;s+seg+mid<=mic.length;s+=seg/2){ // the microphone's piece is taken about as late as expected, so the two overlap
+      let e=0;for(let i=0;i<seg;i+=8)e+=ref[s+i]*ref[s+i]; if(Math.sqrt(e*8/seg)<1e-4) continue;
+      count++; const re=new Float64Array(n),im=new Float64Array(n); for(let i=0;i<seg;i++){re[i]=ref[s+i]*win[i];im[i]=mic[s+mid+i]*win[i]} fft(re,im); // both at once: one as the real half, one as the other
+      ranges.forEach(([a,b],j)=>{const [R,I]=sums[j][(count>>1)&3];for(let k=a;k<Math.min(b,n/2);k++){const m=n-k,ar=(re[k]+re[m])/2,ai=(im[k]-im[m])/2,br=(im[k]+im[m])/2,bi=(re[m]-re[k])/2,w=1/(Math.sqrt(Math.hypot(ar,ai))*Math.hypot(br,bi)+1e-9),x=(br*ar+bi*ai)*w,y=(bi*ar-br*ai)*w;R[k]+=x;I[k]-=y;R[m]+=x;I[m]+=y}}); // kept the other way up, so the same sum turns it back
+      if(++used%24===0){if(used>=48&&look())return {...best,used};await rest()}
+    }
+    return used&&look()?{...best,used}:used?{ms:null,...{near:best},used}:null;
+  }
+  return {leak,dB,rms,loud,take,tick,lateness,EDGES};
 })();
 if(typeof module!=='undefined') module.exports=Measure;

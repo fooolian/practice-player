@@ -61,8 +61,8 @@ function drawOuts(){
   $('outnote').textContent=set?(how==='set'?'WAV files, at the speed and key you’ve set.':'WAV files, at the song’s own speed and key.'):'WAV files. Change the speed or key first, and they’re saved that way.';
   $('outs').replaceChildren(row('My mix','With your volumes, pan and solo',()=>{const now=Object.fromEntries(parts.map(n=>[n,level(n)]));prepareOut('My mix',n=>now[n],true,true)}),
     ...(song.own?[]:[row('Whole song','As it was',()=>{const at=Object.fromEntries(parts.map(n=>[n,home(n)/100]));prepareOut('Whole song',n=>({vol:1,pan:at[n]}),true)})]),
-    ...theirs.map(p=>row(p,'',()=>prepareOut(p,n=>n===p?{vol:1,pan:0}:null,false))),
-    ...parts.filter(p=>usedTake(p)).map(p=>row(p+(theirs.includes(p)?' with your take':''),`Take ${usedTake(p).n}`,()=>prepareOut(p+(theirs.includes(p)?' with your take':''),n=>n===p?{vol:1,pan:0}:null,false,true))));
+    ...theirs.map(p=>row(partLabel(p),'',()=>prepareOut(partLabel(p),n=>n===p?{vol:1,pan:0}:null,false))),
+    ...parts.filter(p=>usedTake(p)).map(p=>row(partLabel(p)+(theirs.includes(p)?' with your take':''),`Take ${usedTake(p).n}`,()=>prepareOut(partLabel(p)+(theirs.includes(p)?' with your take':''),n=>n===p?{vol:1,pan:0}:null,false,true))));
 }
 $('more').onclick=()=>{$('moresheet').hidden=false;$('songname').hidden=!song.own;$('outgo').hidden=true;drawOuts();drawLevel();$('moredone').focus({preventScroll:true})};
 $('moredone').onclick=$('moreshade').onclick=()=>{$('moresheet').hidden=true;making++;made=null;helper?.terminate();helper=null};

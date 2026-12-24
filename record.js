@@ -7,7 +7,7 @@ let live=null, rview='ready', review=null, recPart=null, recName=null, recRange=
 const nap=ms=>new Promise(r=>setTimeout(r,ms)), NEW='New part', dB=v=>10**(v/20);
 const pref=(k,first)=>{try{return {...first,...JSON.parse(localStorage.getItem(k)||'{}')}}catch(e){return {...first}}}, remember=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const click=pref('click',{when:'count',bars:1,accent:true,sound:'Wood',vol:-6}), guide={on:false,vol:pref('guide',{vol:0}).vol}; // guide: the original of the part you're recording. Off each time.
-const pipe=pref('note',{when:'off',low:false,vol:-10}); // the note to sing from: off, count (during the count-in) or all (all the way through)
+const pipe=pref('note',{when:'off',oct:4,sound:'Organ',vol:-10}); // the note to sing from: off, count (during the count-in) or all (all the way through)
 let late=pref('late',{ms:null}); // how late a take lands with these headphones, in ms
 const lateMs=()=>late.ms??80; // 80: measured with ordinary wired headphones on an iPhone
 const lateWords=()=>late.ms==null?'headphones not measured, 80 ms assumed':`headphones ${late.ms} ms late (${JSON.stringify(late.rounds)})`;
@@ -16,6 +16,8 @@ const reddot=()=>el('i',{className:'reddot'});
 /* ---- your parts and takes, in the song ---- */
 const OWN=['#f0a3c0','#8fd0ee','#e8b25c','#d9b3f5','#6f9be8','#e08a62'], ours=()=>parts.slice(theirs.length);
 const hue=n=>theirs.includes(n)?HUES[n]||'#a9afb9':OWN[Math.max(0,n===NEW?ours().length:ours().indexOf(n))%OWN.length];
+/* What a part is called on the screen. Parts of your own are renamed outright; for the song's own, the name you give is kept beside the real one (my.names). */
+const partLabel=n=>my?.names?.[n]||n;
 function nameParts(){parts=[...theirs,...new Set(takes.map(t=>t.part).filter(n=>!theirs.includes(n)))]}
 const slotOf=n=>slots.find(s=>s.part===n), reviewing=n=>review&&review.take.part===n?review.hear:null;
 const guideLevel=()=>guide.on?dB(guide.vol):0;
@@ -53,12 +55,22 @@ async function useTake(n,t){
 }
 let lastBinned=null;
 async function binTake(t){
-  t.used=false; t.binned=Date.now(); lastBinned=t; try{await putTakes(ts=>ts.put(plainTake(t)))}catch(e){t.binned=undefined;say('Couldn’t bin it: '+e.message);return}
+  const was=t.used; t.used=false; t.binned=Date.now(); try{await putTakes(ts=>ts.put(plainTake(t)))}catch(e){t.used=was;delete t.binned;say('Couldn’t bin it: '+e.message);return false}
+  lastBinned={song:t.song,takes:[t],used:t,words:`Take ${t.n} binned.`};
   if(slotOf(t.part)?.take===t) dropSlot(t.part); takes=takes.filter(x=>x!==t); nameParts(); if(my.solo&&!parts.includes(my.solo))my.solo=null; my.also=(my.also||[]).filter(n=>parts.includes(n)); if(recPart&&recPart!==NEW&&!parts.includes(recPart)) recPart=null;
   if(song.own&&!takes.length) setLength(0); refresh(); log(`binned ${t.part} ${t.n}`);
 }
+/* A whole part of your own: its takes go to the bin together, and come back together. */
+async function deletePart(n){
+  const list=takesOf(n), used=usedTake(n), at=Date.now(); if(theirs.includes(n)||!list.length||live) return; if(playing) await go(false);
+  for(const t of list){t.used=false;t.binned=at} try{await putTakes(ts=>{for(const t of list)ts.put(plainTake(t))})}catch(e){for(const t of list){delete t.binned;t.used=t===used}say('Couldn’t delete it: '+e.message);return}
+  lastBinned={song:song.id,takes:list,used:used||null,words:`“${n}” deleted.`}; if(slotOf(n)) dropSlot(n); takes=takes.filter(t=>!list.includes(t)); nameParts(); if(my.solo===n)my.solo=null; my.also=(my.also||[]).filter(x=>x!==n); if(recPart===n)recPart=null;
+  if(song.own&&!takes.length) setLength(0); keep(); refresh(); log(`deleted a part of my own, ${list.length} takes`); copySoon(); draw();
+}
+const undoRow=after=>lastBinned?.song===song?.id?[el('div',{className:'line binned'},lastBinned.words,el('button',{className:'link',textContent:'Put it back',onclick:async()=>{await unbin();after?.()}}))]:[];
 async function unbin(){
-  const t=lastBinned; if(!t||t.song!==song.id) return; lastBinned=null; delete t.binned; takes=[...takes,t].sort((x,y)=>x.id-y.id); nameParts(); if(song.own&&t.b>length)setLength(t.b); await saveTake(t); await useTake(t.part,t);
+  const l=lastBinned; if(!l||l.song!==song.id||live||busy) return; lastBinned=null; for(const t of l.takes)delete t.binned; takes=[...takes,...l.takes].sort((x,y)=>x.id-y.id); nameParts(); const end=Math.max(...l.takes.map(t=>t.b)); if(song.own&&end>length)setLength(end);
+  try{await putTakes(ts=>{for(const t of l.takes)ts.put(plainTake(t))})}catch(e){log('putting back: '+e.message)} if(l.used) await useTake(l.used.part,l.used); else draw();
 }
 function setLength(n){length=n;song.seconds=n;$('seek').max=Math.max(1,Math.floor(n));saveSong(song).catch(e=>log('not saved: '+e.message))}
 
@@ -75,9 +87,9 @@ async function micOpen(){
   try{
     track.onended=()=>{log('the microphone was taken away');if(live)leftPage()};
     if(c.state!=='running') await soon(c.resume(),3000);
-    m.src=c.createMediaStreamSource(stream); m.node=new AudioWorkletNode(c,'rec',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit'}); m.quiet=c.createGain(); m.quiet.gain.value=0;
+    m.src=c.createMediaStreamSource(stream); m.node=new AudioWorkletNode(c,'rec',{numberOfInputs:2,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit'}); m.quiet=c.createGain(); m.quiet.gain.value=0;
     m.node.port.onmessage=({data})=>{let p=0;for(const v of data.data){const a=Math.abs(v);if(a>p)p=a}m.peak=Math.max(p,m.peak*.85);if(p>0)m.heard=true;cap?.put(data)};
-    m.src.connect(m.node); m.node.connect(m.quiet); m.quiet.connect(c.destination); // joined up, silently, or Safari may not run it
+    m.src.connect(m.node); m.out=outlet; m.out.connect(m.node,0,1); m.node.connect(m.quiet); m.quiet.connect(c.destination); // joined up, silently, or Safari may not run it
     for(let i=0;i<60&&!m.heard;i++) await nap(50);
     const s=track.getSettings?.()||{}; log(`microphone on: ${micName(track.label)}, ${s.sampleRate||'?'} Hz, in ${Math.round(performance.now()-began)} ms, output delay ${Math.round((c.outputLatency||0)*1000)} ms, ${m.heard?'hears sound':'SILENT'}`);
     if(!m.heard) throw new Error('the microphone gave only silence'); await nap(300);
@@ -85,7 +97,7 @@ async function micOpen(){
 }
 async function micClose(){
   const m=mic; mic=cap=null; micOn=false; if(!m){session('playback');return}
-  m.stream.getTracks().forEach(t=>{t.onended=null;t.stop()}); if(m.node){m.node.port.postMessage('stop');m.node.port.onmessage=null} m.src?.disconnect(); m.node?.disconnect(); m.quiet?.disconnect();
+  m.stream.getTracks().forEach(t=>{t.onended=null;t.stop()}); if(m.node){m.node.port.postMessage('stop');m.node.port.onmessage=null} m.src?.disconnect(); if(m.out)try{m.out.disconnect(m.node)}catch(e){} m.node?.disconnect(); m.quiet?.disconnect();
   session('playback'); await nap(150); if(ctx&&ctx.state!=='running') await soon(ctx.resume(),3000); lastUse=Date.now(); log('microphone off, sound '+ctx?.state);
 }
 /* Turning the microphone off moves the phone's sound over, and its clock can stand still for half a second a moment later. So wait until it has run evenly for 0.4 seconds. */
@@ -104,11 +116,16 @@ let awake=null;
 async function stayAwake(on){try{if(on)awake??=await navigator.wakeLock?.request('screen');else{const a=awake;awake=null;await a?.release()}}catch(e){log('screen: '+e.message)}}
 /* Catches the sound for one take, from a given moment on the engine's clock, and saves it two seconds at a time. */
 function catcher(t,first){
-  let buf=new Int16Array(PIECE), at=0, k=0, failed=null; const all=[], waiting=[]; const bars=[];
+  let buf=new Int16Array(PIECE), at=0, k=0, failed=null; const all=[], waiting=[], bars=[], ear=[]; // ear: the first half minute, count-in and all, with what the headphones played
   const store=(k,x)=>waiting.push(putTakes((_,ps)=>ps.put(x,[t.id,k])).catch(e=>{if(!failed)log('saving while recording: '+e.message);failed=e}));
   waiting.push(putTakes(ts=>ts.put(plainTake(t))).catch(e=>{failed=e}));
   return {bars,missing:0,
-    put({frame,data,missing}){let i=frame-first; if(i+data.length<=0)return; const n=all.length*PIECE+at; if(i>n&&i>0){this.missing+=i-Math.max(n,0)} this.missing+=missing;
+    /* The headphones leak a little into the microphone. Finding the song in there says how late this very take is: it changes by 10 ms or so from one to the next. */
+    async heardLate(){
+      const n=ear.reduce((n,e)=>n+e.data.length,0), ref=new Float32Array(n), mic=new Float32Array(n); let at=0; for(const e of ear.splice(0)){ref.set(e.ref,at);mic.set(e.data,at);at+=e.data.length}
+      const known=late.ms!=null; return Measure.leak(ref,mic,RATE,known?Math.max(5,late.ms-40):20,known?late.ms+40:260,known?6:7);
+    },
+    put({frame,data,ref,missing}){if(ref&&ear.length<RATE*30/2048&&(!ear.length||frame===ear[ear.length-1].frame+2048))ear.push({frame,data,ref}); let i=frame-first; if(i+data.length<=0)return; const n=all.length*PIECE+at; if(i>n&&i>0){this.missing+=i-Math.max(n,0)} this.missing+=missing;
       for(let j=0;j<data.length;j++){const p=i+j-all.length*PIECE; if(p<0)continue; if(p>=PIECE){all.push(buf);store(k++,buf);buf=new Int16Array(PIECE);at=0;j--;continue} buf[p]=Math.max(-32768,Math.min(32767,Math.round(data[j]*32768)));at=p+1;
         const b=Math.floor((i+j)/2205); if(!(Math.abs(data[j])<=(bars[b]||0))) bars[b]=Math.abs(data[j])}},
     keepSoFar(){if(at)store(k,buf.slice(0,at))}, // the phone is about to stop us
@@ -143,11 +160,20 @@ const hushClick=()=>{for(const s of ticking.splice(0))try{s.stop()}catch(e){} hu
    Straight to the headphones, like the click: never part of a take or a saved file. It follows the song's key, as you've set it, until you choose another (my.note). */
 const keyNote=()=>{const k=my.key??song.key;return Number.isNaN(k)||k==null?null:((k+settings.semis)%12+12)%12}, noteNow=()=>my.note??keyNote()??0;
 let sounding=null, heardNote=0;
+/* How strong each overtone is. Small open headphones hardly play anything under 200 Hz, so low notes are carried by their overtones: the ear fills in the note itself. */
+const VOICES={Organ:[1,.7,.5,.4,0,.3,0,.25],Soft:[1,.3,.12,.05],'Pitch pipe':[1,.8,.9,.6,.7,.45,.5,.35,.3,.25,.2,.15],Piano:[1,.6,.4,.3,.2,.16,.1,.08,.06,.04]}, DEEP=[1,.95,.9,.8,.7,.62,.55,.48,.42,.36,.3,.25,.2,.17,.14,.12];
+const hertz=n=>440*2**((n-9)/12+pipe.oct-4);
+function overtones(f){
+  const v=VOICES[pipe.sound]||VOICES.Organ, low=Math.max(0,Math.min(1,Math.log2(260/f)/2)), n=Math.max(1,Math.min(low?16:v.length,Math.floor(9000/f))), a=[0]; let s=0;
+  for(let k=1;k<=n;k++){const x=(v[k-1]||0)*(1-low*.7)+DEEP[k-1]*low*(pipe.sound==='Soft'?.45*.8**(k-1)+.1:.8);a.push(x);s+=(x*Math.min(1,(k*f/300)**2))**2} // as loud as it's likely to be heard, not as it's measured
+  return new Float32Array(a.map(x=>x*Math.min(3,1.1/Math.sqrt(s))));
+}
 function noteOn(n,from,to){
-  hushNote(); const g=ctx.createGain(), o=ctx.createOscillator(), v=(pipe.vol<=-40?0:dB(pipe.vol))*.3, me=sounding={o,g,n};
-  o.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(6),new Float32Array([0,1,.5,.3,.12,.06]),{disableNormalization:true})); o.frequency.value=440*2**((n-9)/12-(pipe.low?1:0));
-  g.gain.setValueAtTime(0,from); g.gain.linearRampToValueAtTime(v,from+.03); if(to){g.gain.setValueAtTime(v,Math.max(from+.03,to-.12));g.gain.linearRampToValueAtTime(0,to)}
-  o.connect(g).connect(outlet); o.start(from); if(to)o.stop(to+.02); o.onended=()=>{g.disconnect();if(sounding===me){sounding=null;showNote()}}; showNote();
+  hushNote(); const g=ctx.createGain(), o=ctx.createOscillator(), a=overtones(hertz(n)), v=(pipe.vol<=-40?0:dB(pipe.vol))*.3, me=sounding={o,g,n}, env=ctx.createGain();
+  o.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(a.length),a,{disableNormalization:true})); o.frequency.value=hertz(n);
+  g.gain.setValueAtTime(0,from); g.gain.linearRampToValueAtTime(v,from+(pipe.sound==='Piano'?.006:.03)); if(to){g.gain.setValueAtTime(v,Math.max(from+.03,to-.12));g.gain.linearRampToValueAtTime(0,to)}
+  if(pipe.sound==='Piano') for(let t=from,z=to||from+900;t<z;t+=3){env.gain.setValueAtTime(1,t);env.gain.setTargetAtTime(.12,t+.01,.9);if(t+3<z)env.gain.setTargetAtTime(0,t+2.95,.012)} // struck again every three seconds
+  o.connect(env).connect(g).connect(outlet); o.start(from); if(to)o.stop(to+.02); o.onended=()=>{g.disconnect();if(sounding===me){sounding=null;showNote()}}; showNote();
 }
 function hushNote(){const s=sounding;if(!s)return;sounding=null;const t=ctx?.currentTime||0;try{const v=s.g.gain.value;s.g.gain.cancelScheduledValues(t);s.g.gain.setValueAtTime(v,t);s.g.gain.linearRampToValueAtTime(0,t+.05);s.o.stop(t+.06)}catch(e){} showNote()}
 /* A tap: three seconds of it, or silence if it's that one sounding already. */
@@ -162,10 +188,10 @@ const noteButton=(n,...x)=>{const b=el('button',{className:'btn',...x[0]},...x.s
 function openNote(){$('notesheet').hidden=false;drawNote();$('notedone').focus({preventScroll:true})}
 $('notedone').onclick=$('noteshade').onclick=()=>{hushNote();$('notesheet').hidden=true;draw()};
 function drawNote(){
-  const set=(k,v)=>{pipe[k]=v;remember('note',pipe);drawNote()}, key=keyNote(), again=()=>{if(sounding&&ctx)noteOn(sounding.n,ctx.currentTime+.02,ctx.currentTime+3)};
+  const set=(k,v)=>{pipe[k]=v;remember('note',pipe);drawNote()}, key=keyNote(), again=()=>{if(ctx?.state==='running')noteOn(noteNow(),ctx.currentTime+.02,ctx.currentTime+3)}, octave=d=>el('button',{className:'btn',textContent:d<0?'Lower':'Higher',disabled:pipe.oct+d<1||pipe.oct+d>7,onclick:()=>{set('oct',pipe.oct+d);again()}});
   const grid=el('div',{className:'six notes'},...KEYS.map((k,n)=>{const b=noteButton(n,{onclick:()=>{my.note=n===key?undefined:n;keep();giveNote(n);drawNote()}},k,...(n===key?[el('small',{textContent:'key'})]:[]));press(b,n===noteNow());return b}));
   $('noterows').replaceChildren(field('Tap one to hear it. The last one you tap is the one it gives.',grid),field('Give it by itself',segs('When the note plays',[['off','Off'],['count','Count-in'],['all','All the way']],pipe.when,v=>set('when',v))),
-    field('How high',segs('How high',[[true,'Low'],[false,'High']],pipe.low,v=>{set('low',v);again()})),field('Volume',fader('Note volume',-40,6,-10,()=>pipe.vol,v=>{pipe.vol=v;remember('note',pipe);if(sounding)sounding.g.gain.setTargetAtTime((v<=-40?0:dB(v))*.3,ctx.currentTime,.02)})),
+    field('Octave',el('div',{className:'nudger'},octave(-1),el('span',{className:'num',textContent:`C${pipe.oct} to B${pipe.oct}`+({2:', bass',3:', low',4:', middle'}[pipe.oct]||'')}),octave(1))), field('Sound',segs('Note sound',Object.keys(VOICES).map(k=>[k,k]),pipe.sound,v=>{set('sound',v);again()})),field('Volume',fader('Note volume',-40,6,-10,()=>pipe.vol,v=>{pipe.vol=v;remember('note',pipe);if(sounding)sounding.g.gain.setTargetAtTime((v<=-40?0:dB(v))*.3,ctx.currentTime,.02)})),
     el('span',{className:'soft',textContent:'It never goes into your take. All the way through, a little may leak from open headphones.'}));
 }
 
@@ -224,6 +250,8 @@ async function onePass(L){
   hushClick(); if(playing) await pause(); const secs=((stopAt??end)-ts)*speed;
   if(L.stop==='cancel'||L.stop==='again'||secs<.4){cap=null; await c.end(); await deleteTake(t.id).catch(()=>{}); if(L.stop!=='again')L.stop='cancel'; log('recording '+(L.stop==='again'?'started again':'cancelled')); return null}
   L.state='saving'; draw(); const {raw,failed}=await c.end(), behind=(performance.now()-w0)/1000-(ctx.currentTime-c0);
+  const h=await c.heardLate().catch(e=>{log('finding the leak: '+e.message);return null}); if(h?.ms!=null){t.late=h.ms;t.measured=t.heard=true}
+  log(h?.ms!=null?`lined up by its own leak: ${h.ms} ms (the headphones measured ${late.ms??'nothing'}), ${h.top} strong, ${h.clear} clear, from ${h.used} pieces`:`no clear leak, so ${t.late} ms${h?`; nearest ${JSON.stringify(h.near)}`:''}`);
   t.b=stopAt!=null||L.open?a+secs:b; delete t.state; t.used=true; for(const x of takesOf(t.part))x.used=false;
   try{if(failed)throw failed; await putTakes(ts=>{ts.put(plainTake(t));for(const x of takesOf(t.part))ts.put(plainTake(x))})}
   catch(e){ // one more try, all in one go
@@ -283,7 +311,7 @@ function nameChips(){
   return el('div',{className:'chips names'},...[...names,...(recName&&!names.includes(recName)?[recName]:[])].map(n=>{const b=el('button',{className:'btn chip',textContent:n,onclick:()=>pick(n)});press(b,recName===n);return b}),
     el('button',{className:'btn chip',textContent:'Type one…',onclick:()=>{const n=askName(recName||'');if(n){recName=n;draw()}}}));
 }
-function askName(now){const n=prompt('Name this part',now)?.trim().slice(0,20); if(!n||n===now) return null; if(parts.includes(n)||n===NEW){alert('There’s already a part of that name.');return null} return n}
+function askName(now){const n=prompt('Name this part',now)?.trim().slice(0,20); if(!n||n===now) return null; if([...parts,...parts.map(partLabel)].some(p=>p===n)||n===NEW){alert('There’s already a part of that name.');return null} return n}
 const nudgeRow=(t,after)=>{const text=()=>t.nudge?Math.abs(t.nudge)+' ms '+(t.nudge<0?'earlier':'later'):'Not moved', out=el('span',{className:'num',textContent:text()}), by=d=>()=>{t.nudge=Math.max(-400,Math.min(400,t.nudge+d));out.textContent=text();saveTake(t);clearTimeout(nudging);nudging=setTimeout(()=>{if(t.used&&slotOf(t.part)?.take===t)placeTake(t).catch(e=>log('moving: '+e.message))},120)};
   return el('div',{className:'nudger'},el('button',{className:'btn',textContent:'Earlier',onclick:by(-10)}),out,el('button',{className:'btn',textContent:'Later',onclick:by(10)}))};
 let nudging=0;
@@ -296,33 +324,33 @@ function drawRecord(){
   if(rview==='ready'){
     const r=rangeNow(), p=partNow(), rs=ranges(), kept=$('recready').scrollTop, n=click.when==='off'?0:click.bars*beatsIn();
     const strip=el('canvas',{id:'recstrip',onclick:e=>{if(first||busy)return;const q=strip.getBoundingClientRect();if(settings.loop)settings.loop=null;if(secs().length>1)recRange='sec';jump((e.clientX-q.left)/q.width*length);draw()}});
-    $('recready').replaceChildren(...(lastBinned?.song===song.id?[el('div',{className:'line binned'},`Take ${lastBinned.n} binned.`,el('button',{className:'link',textContent:'Put it back',onclick:unbin}))]:[]),
+    $('recready').replaceChildren(...undoRow(),
       el('div',{className:'field'},strip,el('span',{className:'soft',textContent:first?'Empty so far. Your first take sets the length.':r.key==='all'?(song.own?'Your recording so far':'The whole song')+', '+fmt(r):r.label+', '+fmt(r)})),
-      el('div',{className:'field'},el('strong',{textContent:'What are you recording?'}),el('div',{className:'chips'},...[...parts,NEW].map(n=>{const b=el('button',{className:'btn chip',onclick:()=>{recPart=n;guide.on=false;draw()}},el('i'),el('span',{textContent:n===NEW&&recName||n}));b.style.setProperty('--c',hue(n));press(b,n===p);return b})),
-        ...(p!==NEW&&takesOf(p).length?[el('span',{className:'soft',textContent:`This will be take ${Math.max(...takesOf(p).map(t=>t.n))+1} of ${p}. It plays instead of the one there now, which is kept. For another voice beside it, choose New part.`})]:[])),
+      el('div',{className:'field'},el('strong',{textContent:'What are you recording?'}),el('div',{className:'chips'},...[...parts,NEW].map(n=>{const b=el('button',{className:'btn chip',onclick:()=>{recPart=n;guide.on=false;draw()}},el('i'),el('span',{textContent:n===NEW&&recName||partLabel(n)}));b.style.setProperty('--c',hue(n));press(b,n===p);return b})),
+        ...(p!==NEW&&takesOf(p).length?[el('span',{className:'soft',textContent:`This will be take ${Math.max(...takesOf(p).map(t=>t.n))+1} of ${partLabel(p)}. It plays instead of the one there now, which is kept. For another voice beside it, choose New part.`})]:[])),
       ...(p===NEW?[field('Its name, if you like',nameChips())]:[]),
       ...(rs.length>1?[field('How much of the song',segs('How much of the song',rs.map(x=>[x.key,x.label]),r.key,k=>{recRange=k;draw()}))]:[]),
-      ...(theirs.includes(p)?[el('div',{className:'line'},`Hear the original ${p.toLowerCase()} too`,flip(guide.on,()=>{guide.on=!guide.on;draw()},'Hear the original too')),...(guide.on?[fader('The original',-40,12,0,()=>guide.vol,v=>{guide.vol=v;remember('guide',{vol:v})})]:[])]:[]),
+      ...(theirs.includes(p)?[el('div',{className:'line'},`Hear the original ${partLabel(p).toLowerCase()} too`,flip(guide.on,()=>{guide.on=!guide.on;draw()},'Hear the original too')),...(guide.on?[fader('The original',-40,12,0,()=>guide.vol,v=>{guide.vol=v;remember('guide',{vol:v})})]:[])]:[]),
       el('div',{className:'line'},el('span',{},'Click',el('small',{textContent:clickWords()})),el('button',{className:'btn',textContent:'Set',ariaLabel:'Set the click',onclick:openClick})),
       el('div',{className:'line'},el('span',{},'Note to sing from',el('small',{textContent:noteWords()})),el('span',{className:'pair'},noteButton(noteNow(),{ariaLabel:'Hear '+KEYS[noteNow()],onclick:()=>giveNote(noteNow())},'♪ '+KEYS[noteNow()]),el('button',{className:'btn',textContent:'Set',ariaLabel:'Set the note',onclick:openNote}))),
-      el('div',{className:'line'},el('span',{},'Headphones',el('small',{textContent:late.ms==null?'Not measured yet: takes may land a little early or late':'Measured, so takes land in time'})),el('button',{className:'btn',textContent:late.ms==null?'Measure':'Again',ariaLabel:'Measure the headphones',onclick:()=>{measured=null;rview='measure';if(playing)go(false);draw()}})));
+      el('div',{className:'line'},el('span',{},'Headphones',el('small',{textContent:late.ms==null?'Not measured yet. Once per pair of headphones, for all songs':'Measured. Once per pair is enough, for all songs'})),el('button',{className:'btn',textContent:late.ms==null?'Measure':'Again',ariaLabel:'Measure the headphones',onclick:()=>{measured=null;rview='measure';if(playing)go(false);draw()}})));
     $('recready').scrollTop=kept;
     foot(el('button',{id:'rec',className:'recbtn',ariaLabel:'Record',disabled:busy,onclick:()=>record()},el('i')),el('span',{className:'soft',textContent:busy?'Opening…':n?`${n} clicks${pipe.when==='off'?'':' and your note'}, then you’re on`:pipe.when==='off'?'Starts straight away':'Your note, then you’re on'}));
   }else if(rview==='live'){
-    const L=live; if(!L) return; const st=L.state; $('livewhat').replaceChildren(reddot(),{mic:'Turning the microphone on…',count:'Get ready',rec:'Recording '+(theirs.includes(L.part)?L.part.toLowerCase():L.part),saving:'Keeping it…'}[st]); $('liveabove').textContent=L.open?'You':'The song above, you below';
+    const L=live; if(!L) return; const st=L.state; $('livewhat').replaceChildren(reddot(),{mic:'Turning the microphone on…',count:'Get ready',rec:'Recording '+(theirs.includes(L.part)?partLabel(L.part).toLowerCase():L.part),saving:'Keeping it…'}[st]); $('liveabove').textContent=L.open?'You':'The song above, you below';
     $('livecount').hidden=st==='rec'||st==='saving'; $('livewords').hidden=!$('livecount').hidden; $('livewords').replaceChildren(); L.line=-2;
     foot(el('div',{className:'threes'},el('button',{className:'btn',textContent:'Start again',disabled:st==='mic'||st==='saving',onclick:()=>{L.stop='again'}}),el('button',{id:'recstop',className:'recbtn stop',ariaLabel:'Stop',disabled:st==='saving',onclick:()=>{L.stop=st==='mic'||st==='count'?'cancel':'stop'}},el('i')),el('button',{className:'btn',textContent:'Cancel',disabled:st==='saving',onclick:()=>{L.stop='cancel'}})),
       el('span',{className:'soft',textContent:L.open?'Tap Stop when you’ve finished':'Stops by itself at the end'})); drawLive();
   }else if(rview==='done'&&review){
     const t=review.take, own=!theirs.includes(t.part), old=takes.includes(review.was)&&review.was!==t?review.was:null;
-    $('recdone').replaceChildren(el('div',{},el('div',{className:'head'},el('h2',{textContent:`${t.part}, take ${t.n}`}),...(own?[el('button',{className:'link',textContent:'Rename',onclick:async()=>{await renamePart(t.part);draw()}})]:[])),el('span',{className:'soft',textContent:t.raw?'Not saved':!own?'Kept, and playing in place of the original':old?`Kept. It plays instead of take ${old.n}, which is kept too.`:'Kept, and added to the song'}),...(old?[el('button',{className:'link',textContent:`Use take ${old.n} instead`,onclick:async()=>{if(playing)await go(false);leaveTake();await useTake(old.part,old);draw()}})]:[])),el('canvas',{id:'donewave'}),
+    $('recdone').replaceChildren(el('div',{},el('div',{className:'head'},el('h2',{textContent:`${partLabel(t.part)}, take ${t.n}`}),...(own?[el('button',{className:'link',textContent:'Rename',onclick:async()=>{await renamePart(t.part);draw()}})]:[])),el('span',{className:'soft',textContent:t.raw?'Not saved':!own?'Kept, and playing in place of the original':old?`Kept. It plays instead of take ${old.n}, which is kept too.`:'Kept, and added to the song'}),...(old?[el('button',{className:'link',textContent:`Use take ${old.n} instead`,onclick:async()=>{if(playing)await go(false);leaveTake();await useTake(old.part,old);draw()}})]:[])),el('canvas',{id:'donewave'}),
       field('Listen to',segs('Listen to',own?[['mine','My take'],['orig','Without it']]:[['mine','My take'],['orig','Original'],['both','Both']],review.hear,k=>{review.hear=k;mixNow();drawRecord()})),
       field('Timing, if it needs it',nudgeRow(t)), field('Your volume (0 dB matches the song)',fader('Your volume',-40,12,0,()=>t.vol,v=>{t.vol=v;mixNow();clearTimeout(volSave);volSave=setTimeout(()=>saveTake(t),300)})),
-      el('span',{className:'soft',textContent:own||t.a<=.01&&t.b>=length-.05?`It covers ${fmt(t)}.`:`It covers ${fmt(t)}. The song’s own ${t.part.toLowerCase()} carries on everywhere else.`}));
+      el('span',{className:'soft',textContent:own||t.a<=.01&&t.b>=length-.05?`It covers ${fmt(t)}.`:`It covers ${fmt(t)}. The song’s own ${partLabel(t.part).toLowerCase()} carries on everywhere else.`}));
     const playB=el('button',{id:'recplay',className:'playbtn',ariaLabel:playing?'Pause':'Play',onclick:()=>$('play').onclick()}); playB.innerHTML=`<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="${playing?'M8 5h6v24H8zM20 5h6v24h-6z':'M10 4.500v25L30 17z'}"/></svg>`;
     foot(...(own?[el('button',{id:'recnext',className:'big go',onclick:async()=>{if(playing)await go(false);leaveTake();recPart=NEW;recName=null;if(song.own)recRange='all';draw();$('recready').scrollTop=0}},'Add another part')]:[]),el('div',{className:'threes'},el('button',{id:'recbin',className:'btn out',textContent:'Bin it',onclick:async()=>{if(playing)await go(false);leaveTake();await binTake(t);draw()}}),playB,el('button',{id:'recagain',className:'btn',onclick:()=>sameAgain(t)},reddot(),el('span',{textContent:own?t.part+' again':'Again'})))); pictures();
   }else if(rview==='measure'){
-    const L=live||measured, on=!!live; $('recmeasure').replaceChildren(el('div',{},el('h2',{textContent:'New headphones?'}),el('p',{className:'soft',textContent:'Measure them once, so every take lands in time. It takes 15 seconds.'})),
+    const L=live||measured, on=!!live; $('recmeasure').replaceChildren(el('div',{},el('h2',{textContent:'New headphones?'}),el('p',{className:'soft',textContent:'Measure once per pair of headphones, for all songs, so your takes land in time. It takes 15 seconds.'})),
       el('ol',{},...['Take the headphones out of your ears.','Hold one earpiece against the bottom edge of the phone.','Tap Measure and keep still. You’ll hear quiet ticks.'].map(x=>el('li',{textContent:x}))),el('div',{className:'field box',role:'status'},el('strong',{textContent:L?L.text:'Ready when you are'}),el('progress',{max:1,value:L?.ok?1:L?.done||0})));
     foot(el('button',{id:'recmeas',className:'big go',disabled:on,textContent:L?.ok?'Back to recording':'Measure',onclick:()=>{if(L?.ok){rview='ready';draw()}else measure()}}),el('button',{className:'link quiet',textContent:on?'Stop':L?.ok?'Measure again':'Skip, I’ll line takes up by ear',onclick:()=>{if(on)live.stop=true;else if(L?.ok)measure();else{rview='ready';draw()}}}));
   }else{rview='ready';drawRecord()}
@@ -354,25 +382,40 @@ document.querySelector('[data-tab=record]').addEventListener('click',()=>{if(set
 
 /* ---- takes, in Parts ---- */
 function takeRow(n){
-  const list=takesOf(n), t=usedTake(n), last=t||list[list.length-1], name=el('button',{className:'name',onclick:()=>{const m=mix(n);plain=false;if(my.solo)join(n);else m.off=!m.off;mixed()}},el('i'),el('span',{},el('b',{textContent:n}))), on=my.solo?heard(n)||behind&&!mix(n).off:!mix(n).off; press(name,on);
+  const list=takesOf(n), t=usedTake(n), last=t||list[list.length-1], name=el('button',{className:'name',onclick:()=>tapName(n)},el('i'),el('span',{},el('b',{textContent:partLabel(n)}))), on=my.solo?heard(n)||behind&&!mix(n).off:!mix(n).off; press(name,on);
   const d=el('div',{className:'part pick'+(on?'':' off')},name,...(list.length?[segs('Which one plays: '+n,[['orig',theirs.includes(n)?'Original':'None'],['take','Take '+last.n]],t?'take':'orig',k=>useTake(n,k==='take'?last:null)),el('button',{className:'link',textContent:'All '+list.length,ariaLabel:'All takes of '+n,onclick:()=>openTakesOf(n)})]:[el('button',{className:'link',onclick:()=>{recPart=n;tab='record';draw()}},reddot(),'Record one')]));
   d.style.setProperty('--c',hue(n)); return d;
 }
 let sheetOf=null;
 function openTakesOf(n){sheetOf=n;$('takesheet').hidden=false;drawTakes();$('takedone').focus({preventScroll:true})}
 function drawTakes(){
-  const n=sheetOf; if(!n||$('takesheet').hidden) return; const own=!theirs.includes(n), now=usedTake(n), close=()=>{$('takesheet').hidden=true;sheetOf=null}; if(!parts.includes(n)){close();return} $('taketitle').textContent=n+': which one plays?';
+  const n=sheetOf; if(!n||$('takesheet').hidden) return; const own=!theirs.includes(n), now=usedTake(n), close=()=>{$('takesheet').hidden=true;sheetOf=null}; if(!parts.includes(n)){close();return} $('taketitle').textContent=partLabel(n)+': which one plays?';
   const row=(t,label,about)=>{const b=el('button',{onclick:()=>useTake(n,t)},el('b',{textContent:label}),el('span',{className:'soft',textContent:about}));press(b,(now||null)===t);return el('div',{className:'row take'+((now||null)===t?' on':'')},b,...(t?[el('button',{className:'out',textContent:'Bin',ariaLabel:'Bin '+label,onclick:async()=>{await binTake(t);draw();drawTakes()}})]:[]))};
   $('takerows').replaceChildren(row(null,own?'None':'The original',own?'Leave this part out':'Always there, never changed'),...takesOf(n).map(t=>row(t,'Take '+t.n,`${t.what}${own||t.what==='Whole song'?'':', original elsewhere'}${t.speed!==100?`, sung at ${t.speed}%`:''} · ${fmt(t)}`)),
-    ...(lastBinned?.song===song.id?[el('div',{className:'line binned'},`Take ${lastBinned.n} binned.`,el('button',{className:'link',textContent:'Put it back',onclick:async()=>{await unbin();drawTakes()}}))]:[]),
+    ...undoRow(drawTakes),
     ...(now?[field('Move the one in use',nudgeRow(now))]:[]), el('button',{className:'btn',onclick:()=>{close();recPart=n;tab='record';draw()}},reddot(),'Record another'),
-    ...(own?[el('button',{className:'link quiet',textContent:'Rename this part',onclick:()=>renamePart(n)})]:[]));
+    el('button',{className:'link quiet',textContent:own?'Rename or delete this part':'Rename this part',onclick:()=>{close();openPart(n)}}));
 }
 async function renamePart(n){
+  if(theirs.includes(n)){const v=prompt('Name this part. Clear it to go back to '+n+'.',partLabel(n)); if(v===null)return; const to=v.trim().slice(0,20); if(to===partLabel(n))return; if(to&&to!==n&&(to===NEW||parts.some(p=>p!==n&&(p===to||partLabel(p)===to)))){alert('There’s already a part of that name.');return} my.names={...my.names};if(to&&to!==n)my.names[n]=to;else delete my.names[n]; keep();draw();drawTakes();return}
   const to=askName(n); if(!to) return; for(const t of takes)if(t.raw&&t.part===n)t.part=to;
   for(const t of await allTakes()) if(t.song===song.id&&t.part===n){const o=takes.find(x=>x.id===t.id)||t;o.part=to;await saveTake(o)}
   if(my.mix[n]){my.mix[to]=my.mix[n];delete my.mix[n]} if(my.solo===n)my.solo=to; my.also=(my.also||[]).map(x=>x===n?to:x); if(recPart===n)recPart=to; const s=slotOf(n); if(s)s.part=to; nameParts(); refresh(); keep(); sheetOf=to; draw(); drawTakes();
 }
+/* ---- a part's own sheet: two quick taps on its name ----
+   The first tap turns the part on or off at once, as always; a second one takes that back and opens this. */
+let nameTap={t:0};
+function tapName(n){
+  const now=performance.now(); if(nameTap.n===n&&now-nameTap.t<350&&!live){const b=nameTap;nameTap={t:0};mix(n).off=b.off;my.solo=b.solo;my.also=b.also;plain=b.plain;mixed();openPart(n);return}
+  nameTap={n,t:now,off:mix(n).off,solo:my.solo,also:[...(my.also||[])],plain}; plain=false; if(my.solo) join(n); else mix(n).off=!mix(n).off; mixed();
+}
+function openPart(n){$('partsheet').hidden=false;drawPart(n);$('partdone').focus({preventScroll:true})}
+function drawPart(n,sure){
+  const own=!theirs.includes(n), k=takesOf(n).length, shut=()=>{$('partsheet').hidden=true}; $('parttitle').textContent=partLabel(n);
+  $('partrows').replaceChildren(...(sure?[el('p',{textContent:`Delete “${n}” and its ${many(k)}? You can put it back straight afterwards.`}),el('div',{className:'two'},el('button',{className:'btn',textContent:'Keep it',onclick:shut}),el('button',{id:'partgone',className:'btn out',textContent:'Delete it',onclick:async()=>{shut();await deletePart(n)}}))]:
+    [el('button',{id:'partname',className:'btn',textContent:'Rename',onclick:async()=>{shut();await renamePart(n)}}),...(own&&k?[el('button',{id:'partdel',className:'btn out',textContent:'Delete this part…',onclick:()=>drawPart(n,true)})]:[]),...(own?[]:[el('span',{className:'soft',textContent:'It’s part of the song, so it can be renamed or turned off, but not deleted.'})])]));
+}
+$('partdone').onclick=$('partshade').onclick=()=>{$('partsheet').hidden=true};
 $('takedone').onclick=$('takeshade').onclick=()=>{$('takesheet').hidden=true;sheetOf=null;draw()};
 
 /* ---- the click's own sheet ---- */

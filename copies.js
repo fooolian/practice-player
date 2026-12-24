@@ -53,7 +53,7 @@ async function fetchTakes(list){
     if(old) await putTakes(ts=>ts.put(t));
     else{const y=new Int16Array(await(await ask(`/take/${t.id}/sound`,600000)).arrayBuffer()); if(y.length!==x.samples) throw new Error('only part of it arrived');
       await putTakes((ts,ps)=>{for(let k=0;k*PIECE<y.length;k++)ps.put(y.slice(k*PIECE,(k+1)*PIECE),[t.id,k]);ts.put(t)})}
-    takeGone=takeGone.filter(i=>i!==t.id); kept('take-gone',takeGone); if(lastBinned?.id===t.id) lastBinned=null; got++;
+    takeGone=takeGone.filter(i=>i!==t.id); kept('take-gone',takeGone); if(lastBinned?.takes.some(x=>x.id===t.id)) lastBinned=null; got++;
   } log(`fetched ${got} ${got>1?'takes':'take'} from the Mini`); return got;
 }
 const many=n=>n+(n>1?' takes':' take');

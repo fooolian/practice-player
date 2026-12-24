@@ -13,7 +13,7 @@ function startSound(){
   const c=ctx=new AudioContext({latencyHint:'playback',sampleRate:RATE}); c.onstatechange=()=>{if(c===ctx)log('sound: '+c.state)};
   c.started=soon(c.resume(),4000);
   master=c.createGain(); const lim=c.createDynamicsCompressor(); // only catches stray peaks
-  lim.threshold.value=-1;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.08;lim.knee.value=0; outlet=lim; master.connect(lim).connect(c.destination);
+  lim.threshold.value=-1;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.08;lim.knee.value=0; outlet=c.createGain(); master.connect(outlet).connect(lim).connect(c.destination); // outlet: everything you hear, before the limiter's own few milliseconds
   lastUse=Date.now(); return c;
 }
 async function stopSound(){

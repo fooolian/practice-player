@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='17', $=id=>document.getElementById(id);
+const VERSION='18', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -61,7 +61,7 @@ let parts=[], keepLoop=null, saving=0;
 function keep(){if(!song||song===EXAMPLE)return;clearTimeout(saving);const s=song;s.my=my;noticeChanges();saving=setTimeout(()=>{saving=0;saveSong(s).catch(e=>log('not saved: '+e.message))},400)}
 /* What carries over to your other devices, through the Mini (mini.js). Each thing remembers when you last changed it (my.when), and the newest wins.
    Where you are in the song, and what's solo, stay on each device. */
-const CARRIED={speed:100,semis:0,snap:true,climb:false,loops:[],sections:undefined,lyrics:undefined,mix:{},bpm:undefined,key:undefined};
+const CARRIED={speed:100,semis:0,snap:true,climb:false,loops:[],sections:undefined,lyrics:undefined,mix:{},bpm:undefined,key:undefined,names:{}};
 let snap={};
 const carried=(m,k)=>k==='mix'?Object.fromEntries(Object.entries(m.mix||{}).filter(([,v])=>v.vol||v.off||v.pan)):m[k]===undefined?CARRIED[k]:m[k]; // untouched parts don't count as a change
 const things=m=>Object.fromEntries(Object.keys(CARRIED).map(k=>[k,JSON.stringify(carried(m,k))]));
@@ -250,15 +250,15 @@ function mixNow(){
 }
 function mixed(redraw=true){mixNow();keep();if(redraw)drawParts()}
 function drawParts(){
-  document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); document.querySelectorAll('[data-behind]').forEach(b=>press(b,b.dataset.behind===rest)); drawLevel(); $('behind').hidden=!my.solo; $('calm').hidden=!!my.solo||mode==='takes'; $('original').hidden=!theirs.length; $('mypart').hidden=mode!=='takes'; if(mode==='takes'){$('behind').hidden=true;$('parts').replaceChildren(...parts.map(takeRow));return}
+  document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); document.querySelectorAll('[data-behind]').forEach(b=>press(b,b.dataset.behind===rest)); drawLevel(); $('behind').hidden=!my.solo; $('calm').hidden=!!my.solo||mode==='takes'; $('original').hidden=!theirs.length; $('mypart').hidden=mode!=='takes'; if(mode==='takes'){$('behind').hidden=true;$('parts').replaceChildren(...parts.map(takeRow),...undoRow());return}
   const pan=mode==='pan', when=mode==='when', reads=m=>pan?(m.pan?(m.pan<0?'L ':'R ')+Math.abs(m.pan):'0'):m.vol<=-40?'Off':sign(m.vol)+' dB';
   $('parts').replaceChildren(...parts.map(n=>{
     const m=mix(n),low=!plain&&my.solo&&!heard(n)&&behind&&!m.off,on=plain||(my.solo?heard(n)||low:!m.off),read=el('button',{className:'read num',textContent:reads(m),ariaLabel:`Put ${n} back`,onclick:()=>{plain=false;m[mode]=pan?home(n):0;mixed()}});
-    const name=el('button',{className:'name',onclick:()=>{plain=false;if(my.solo)join(n);else m.off=!m.off;mixed()}},el('i'),el('span',{},el('b',{textContent:n}),...(usedTake(n)?[el('small',{textContent:'take '+usedTake(n).n})]:[]))); press(name,on);
+    const name=el('button',{className:'name',onclick:()=>tapName(n)},el('i'),el('span',{},el('b',{textContent:partLabel(n)}),...(usedTake(n)?[el('small',{textContent:'take '+usedTake(n).n})]:[]))); press(name,on);
     const slide=el('input',{type:'range',min:pan?-100:-40,max:pan?100:6,step:1,ariaLabel:n+(pan?' pan':' volume')}); slide.value=m[mode]; slide.home=pan?home(n):0; slide.oninput=()=>{plain=false;press($('original'),false);m[mode]=+slide.value;read.textContent=reads(m);mixed(false)};
     const by=d=>el('button',{className:'step',textContent:d<0?'−':'+',ariaLabel:n+(d<0?' 1 dB quieter':' 1 dB louder'),onclick:()=>{slide.value=+slide.value+d;slide.oninput()}});
     const solo=el('button',{className:'solo',textContent:'Solo',onclick:()=>{plain=false;my.solo=my.solo===n?null:n;my.also=[];mixed()}}); press(solo,my.solo===n);
-    const d=el('div',{className:'part'+(on?low?' low':'':' off')+(when?' when':pan?'':' steps')},name,...(when?strip(n):[pan?el('div',{className:'lr'},'L',slide,'R'):el('div',{className:'stepper'},by(-1),slide,by(1)),read]),solo); d.style.setProperty('--c',hue(n)); return d}));
+    const d=el('div',{className:'part'+(on?low?' low':'':' off')+(when?' when':pan?'':' steps')},name,...(when?strip(n):[pan?el('div',{className:'lr'},'L',slide,'R'):el('div',{className:'stepper'},by(-1),slide,by(1)),read]),solo); d.style.setProperty('--c',hue(n)); return d}),...undoRow());
   if(when){document.querySelectorAll('.strip canvas').forEach((c,i)=>drawStrip(c,parts[i]));heads()}
 }
 /* When each part plays. 'loud' is its loudness ten times a second, in dB. 'comes' is where it's heard: [start, end] in seconds.
