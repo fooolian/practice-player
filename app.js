@@ -1,12 +1,12 @@
 'use strict';
-const VERSION='8', $=id=>document.getElementById(id);
+const VERSION='9', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
-const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c'};
+const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c'};
 const el=(tag,o={},...kids)=>{const e=Object.assign(document.createElement(tag),o);e.append(...kids);return e};
 const press=(b,on)=>b.setAttribute('aria-pressed',String(!!on));
 let song=null, my=null, peaks=[], tab='song', list='sections', mode='vol', from=null, busy=false, wanted=false, editing=false;
-// my: what you've set for this song. {speed,semis,pos,snap,climb,loops:[{name,a,b}],sections:[{a,name}] once you've changed the Mini's guess,mix:{Drums:{vol,pan,off}},solo,bpm,key}
+// my: what you've set for this song. {speed,semis,pos,snap,climb,loops:[{name,a,b}],sections:[{a,name}] once you've changed the Mini's guess,mix:{Drums:{vol,pan,off}},solo,also:[parts added to the solo],bpm,key}
 log(`--- opened, ${navigator.standalone||matchMedia('(display-mode: standalone)').matches?'from the Home Screen':'in a browser'}, ${navigator.onLine?'online':'no signal'}, v${VERSION}`);
 
 /* ---- songs ---- */
@@ -203,25 +203,29 @@ function drawLoops(){
 }
 
 /* ---- the parts tab ---- */
-const mix=n=>my.mix[n]??={vol:0,pan:0,off:false};
+const home=n=>song?.pans?.[n]||0; // where the original has this part, for songs made from learning tracks (their voices are stored in the middle)
+const mix=n=>my.mix[n]??={vol:0,pan:home(n),off:false};
 let plain=false; // true while hearing the original
 let behind=+(localStorage.getItem('behind')||0); // while one part is solo: how far down the others sit, in dB (0: silent). The same for every song.
-function mixNow(){lanes.forEach(({g,pan},i)=>{const m=mix(parts[i]),alone=my.solo===parts[i],on=plain||(my.solo?alone||behind&&!m.off:!m.off),v=plain?1:m.vol<=-40?0:10**((m.vol+(my.solo&&!alone?behind:0))/20);g.gain.setTargetAtTime(on?v:0,ctx.currentTime,.015);pan.pan.setTargetAtTime(plain?0:m.pan/100,ctx.currentTime,.015)})}
+// Solo n: only n. While something is solo, the names on the left add parts to it or take them away (my.also); the on/off you had before waits underneath, and comes back when you press the lit Solo.
+const heard=n=>my.solo===n||(my.also||[]).includes(n);
+function join(n){const l=[my.solo,...(my.also||[])];const now=l.includes(n)?l.filter(x=>x!==n):[...l,n];my.solo=now[0]||null;my.also=now.slice(1)}
+function mixNow(){lanes.forEach(({g,pan},i)=>{const m=mix(parts[i]),alone=heard(parts[i]),on=plain||(my.solo?alone||behind&&!m.off:!m.off),v=plain?1:m.vol<=-40?0:10**((m.vol+(my.solo&&!alone?behind:0))/20);g.gain.setTargetAtTime(on?v:0,ctx.currentTime,.015);pan.pan.setTargetAtTime((plain?home(parts[i]):m.pan)/100,ctx.currentTime,.015)})}
 function mixed(redraw=true){mixNow();keep();if(redraw)drawParts()}
 function drawParts(){
   document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); document.querySelectorAll('[data-behind]').forEach(b=>press(b,+b.dataset.behind===behind));
   const pan=mode==='pan', reads=m=>pan?(m.pan?(m.pan<0?'L ':'R ')+Math.abs(m.pan):'Mid'):m.vol<=-40?'Off':sign(m.vol)+' dB';
   $('parts').replaceChildren(...parts.map(n=>{
-    const m=mix(n),low=!plain&&my.solo&&my.solo!==n&&behind&&!m.off,on=plain||(my.solo?my.solo===n||low:!m.off),read=el('button',{className:'read num',textContent:reads(m),ariaLabel:`Put ${n} back to the middle`,onclick:()=>{plain=false;m[mode]=0;mixed()}});
-    const name=el('button',{className:'name',onclick:()=>{plain=false;if(my.solo){my.solo=null;m.off=false}else m.off=!m.off;mixed()}},el('i'),n); press(name,on);
-    const slide=el('input',{type:'range',min:pan?-100:-40,max:pan?100:6,step:pan?5:1,ariaLabel:n+(pan?' left and right':' volume')}); slide.value=m[mode]; slide.oninput=()=>{plain=false;press($('original'),false);m[mode]=+slide.value;read.textContent=reads(m);mixed(false)};
-    const solo=el('button',{className:'solo',textContent:'Solo',onclick:()=>{plain=false;my.solo=my.solo===n?null:n;mixed()}}); press(solo,my.solo===n);
+    const m=mix(n),low=!plain&&my.solo&&!heard(n)&&behind&&!m.off,on=plain||(my.solo?heard(n)||low:!m.off),read=el('button',{className:'read num',textContent:reads(m),ariaLabel:`Put ${n} back`,onclick:()=>{plain=false;m[mode]=pan?home(n):0;mixed()}});
+    const name=el('button',{className:'name',onclick:()=>{plain=false;if(my.solo)join(n);else m.off=!m.off;mixed()}},el('i'),n); press(name,on);
+    const slide=el('input',{type:'range',min:pan?-100:-40,max:pan?100:6,step:1,ariaLabel:n+(pan?' left and right':' volume')}); slide.value=m[mode]; slide.oninput=()=>{plain=false;press($('original'),false);m[mode]=+slide.value;read.textContent=reads(m);mixed(false)};
+    const solo=el('button',{className:'solo',textContent:'Solo',onclick:()=>{plain=false;my.solo=my.solo===n?null:n;my.also=[];mixed()}}); press(solo,my.solo===n);
     const d=el('div',{className:'part'+(on?low?' low':'':' off')},name,slide,read,solo); d.style.setProperty('--c',HUES[n]||'#a9afb9'); return d}));
 }
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;drawParts()});
 document.querySelectorAll('[data-behind]').forEach(b=>b.onclick=()=>{plain=false;behind=+b.dataset.behind;localStorage.setItem('behind',behind);mixed()});
 $('original').onclick=()=>{plain=!plain;mixNow();drawParts()};
-$('allback').onclick=()=>{plain=false;my.mix={};my.solo=null;mixed()};
+$('allback').onclick=()=>{plain=false;my.mix={};my.solo=null;my.also=[];mixed()};
 
 /* ---- speed and key ---- */
 const keyName=(k,minor)=>KEYS[((k%12)+12)%12]+(minor?'m':'');
