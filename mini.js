@@ -10,7 +10,7 @@ let again=0;
 async function lookAtMini(tapped){
   if(!mini||fetching||!(tapped||onSongs())) return; fetching=true; clearTimeout(again);
   try{
-    const list=await(await ask('/songs',8000)).json(), here=new Map((await allSongs()).map(s=>[s.id,s]));
+    const list=await(await ask('/songs',8000)).json(); await carry(list); const here=new Map((await allSongs()).map(s=>[s.id,s]));
     if(reached!==true)log('reached the Mini: '+list.length+' songs'); reached=true; missed=0;
     for(const s of list) if(here.get(s.id)?.size===s.size) had[s.id]=s.stamp; // added by hand earlier
     kept('mini-had',had); far=list.filter(s=>!here.has(s.id)&&had[s.id]); const fresh=list.filter(s=>had[s.id]!==s.stamp); let got=0;
@@ -21,6 +21,34 @@ async function lookAtMini(tapped){
     if(!e.message.startsWith('Couldn')&&missed++<2){if(tapped)note('Waiting for Tailscale…');again=setTimeout(()=>lookAtMini(tapped),2500)}
     else if(tapped||/^Couldn/.test(e.message))note(e.message.startsWith('Couldn')?e.message:'Couldn’t reach the Mini. Is Tailscale on, on this phone?')}
   finally{fetching=false;showMini();drawSongs()}
+}
+/* Your changes, the same on every device. The Mini keeps the newest of each thing (loops, sections, words, mix, speed, key...); this sends
+   what changed here and takes in what changed elsewhere. 'dirty': something here hasn't reached the Mini yet. 'got': the Mini's count when we last looked. */
+let carrying=false, later=0;
+const isOpen=id=>!$('player').hidden&&song?.id===id;
+const inMiddle=()=>tapping!==null||hand!==null||!$('wordsheet').hidden;
+async function carry(list){
+  if(carrying) return; carrying=true; let took=0;
+  try{for(const s of await allSongs()){const f=list.find(x=>x.id===s.id);if(!f||f.mine===undefined)continue;const m=isOpen(s.id)?my:(s.my||{});if(!m.when)dated(m);if(m.dirty||(m.got||0)!==f.mine)took+=await exchange(s.id,m)}}
+  catch(e){log('carrying changes: '+e.message)}finally{carrying=false} if(took)log('changes taken in for '+took+(took>1?' songs':' song'));
+}
+async function exchange(id,m){
+  if(isOpen(id)&&inMiddle()) return 0; const sent={...m.when}, body={}; for(const k in sent){const v=carried(m,k);body[k]=[sent[k],v===undefined?null:v]}
+  const r=await fetch(mini+'/mine/'+id,{method:'POST',body:JSON.stringify(body),headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),cache:'no-store',credentials:'omit'}); if(!r.ok) throw new Error('the Mini said '+r.status);
+  const back=await r.json(), open=isOpen(id); if(open&&inMiddle()) return 0;
+  // read it again: it may have been opened, closed or changed while the Mini was answering
+  const s=open?song:await get('songs',id); if(!s) return 0; const now=open?my:(s.my||{}); now.when??={}; const got=[];
+  for(const [k,[when,v]] of Object.entries(back.things)){if(!(k in CARRIED)||now.when[k]!==sent[k])continue;const mine=carried(now,k);if(JSON.stringify(mine===undefined?null:mine)!==JSON.stringify(v))got.push([k,v]);now.when[k]=when}
+  now.got=back.n; now.dirty=Object.keys(now.when).some(k=>now.when[k]!==back.things[k]?.[0]);
+  if(open) takeIn(got); else for(const [k,v] of got){if(v===null)delete now[k];else now[k]=v}
+  s.my=now; await saveSong(s); return got.length?1:0;
+}
+/* While a song is open: a few seconds after you change something, and now and then in case another device changed it. */
+function carrySoon(ms=2500){clearTimeout(later);later=setTimeout(carryOpen,ms)}
+async function carryOpen(){
+  if(!mini||carrying||$('player').hidden||!song||song===EXAMPLE||!my) return; const id=song.id; carrying=true;
+  try{if(my.dirty)await exchange(id,my);else if(!document.hidden){const f=(await(await ask('/songs',8000)).json()).find(x=>x.id===id);if(f?.mine!==undefined&&isOpen(id)&&(my.got||0)!==f.mine)await exchange(id,my)}}
+  catch(e){}finally{carrying=false} // no Mini just now: it stays marked, and goes next time
 }
 async function collect(s,which=''){
   note(`Getting “${s.title}”${which}…`);
@@ -36,4 +64,4 @@ $('mini').onclick=()=>{
   try{const u=new URL(/^https?:\/\//.test(t)?t:'https://'+t);if(u.protocol!=='https:'&&u.hostname!=='127.0.0.1')throw 0;mini=u.origin}catch(e){note('That doesn’t look like an address.');return}
   kept('mini',mini);reached=null;missed=0;note('Looking for the Mini…');lookAtMini(true);
 };
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)missed=0;lookAtMini()}); setInterval(lookAtMini,30000); showMini(); drawSongs(); lookAtMini();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)missed=0;lookAtMini();carryOpen()}); setInterval(()=>{if(!document.hidden)carryOpen()},20000); setInterval(lookAtMini,30000); showMini(); drawSongs(); lookAtMini();

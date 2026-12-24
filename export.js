@@ -1,11 +1,13 @@
 'use strict';
 /* Saving or sending: the song as you hear it, the original, or one part, as a WAV file through the phone's own Share sheet.
-   Worked out 20 seconds at a time from the stored song, so memory never jumps. Always at the song's own speed and key.
+   Worked out 20 seconds at a time from the stored song, so memory never jumps. At the speed and key you've set, or the song's own;
+   changing them uses the same engine as playing does, run flat out in the background (stretch.js).
    Two taps, because a phone only opens its Share sheet straight from a tap, and making the file takes a moment. */
 let made=null, making=0;
-const PARTS_NOTE='WAV files, at the song’s own speed and key.';
+let how='set';
+const changed=()=>settings.speed!==100||settings.semis!==0, atNow=()=>[settings.speed!==100?settings.speed+'%':'',settings.semis?'in '+keyName((my.key??song.key)+settings.semis,song.minor):''].filter(Boolean).join(', ');
 /* gives(name): how loud and where each part should be, or null to leave it out */
-async function makeWav(s,gives,progress,whole){
+async function makeWav(s,gives,progress,whole,at){
   const blob=await get('files',s.id); if(!blob) throw new Error('its sound isn’t on this phone');
   const {details:d,start}=await readDetails(blob),dec=new OfflineAudioContext(2,1,RATE),use=d.parts.map(p=>({p,g:gives(p.name)})).filter(x=>x.g&&x.g.vol>0),count=d.parts[0].pieces.length;
   if(!use.length) throw new Error('every part is off');
@@ -18,14 +20,25 @@ async function makeWav(s,gives,progress,whole){
       out.push(y);progress(from+(k+1)/count*share)}
     return {out,peak}};
   // Parts all share one level, so they still add up to the song. A mix that would be too loud for the file is made again, a little quieter.
-  const gain=whole?d.gain:Math.min(1,d.gain); let {out,peak}=await pass(gain,1,0); if(whole&&peak>1) ({out}=await pass(gain*.99/peak,1,0));
-  const bytes=d.samples*4,h=new DataView(new ArrayBuffer(44)),w=(o,t)=>[...t].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
+  const gain=whole?d.gain:Math.min(1,d.gain),first=at?.25:1; let {out,peak}=await pass(gain,first,0); if(whole&&peak>1) ({out}=await pass(gain*.99/peak,first,0)); let n=d.samples;
+  if(at){out=await stretched(out,d.samples,at,p=>progress(first+p*(1-first)));n=out.reduce((a,b)=>a+b.length/2,0)}
+  const bytes=n*4,h=new DataView(new ArrayBuffer(44)),w=(o,t)=>[...t].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
   w(0,'RIFF');h.setUint32(4,36+bytes,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,2,true);h.setUint32(24,RATE,true);h.setUint32(28,RATE*4,true);h.setUint16(32,4,true);h.setUint16(34,16,true);w(36,'data');h.setUint32(40,bytes,true);
   return new Blob([h,...out],{type:'audio/wav'});
 }
+/* Pairs of samples in, pairs out, at another speed (1: the same) and key (in semitones). */
+let helper=null;
+function stretched(pieces,n,at,progress){
+  helper?.terminate(); const w=helper=new Worker('stretch.js'), L=new Int16Array(n), R=new Int16Array(n); let i=0;
+  for(const p of pieces.splice(0)) for(let k=0;k<p.length;k+=2){L[i]=p[k];R[i++]=p[k+1]}
+  return new Promise((yes,no)=>{const out=[],end=()=>{w.terminate();if(helper===w)helper=null};
+    w.onerror=e=>{end();no(new Error(e.message||'the sound engine didn’t start'))};
+    w.onmessage=e=>{const m=e.data;if(m.error){end();no(new Error(m.error))}else if(m.piece){out.push(m.piece);progress(m.done)}else if(m.end){end();yes(out)}};
+    w.postMessage({channels:[L,R],rate:RATE,speed:at.speed,semitones:at.semis},[L.buffer,R.buffer])});
+}
 async function prepareOut(label,gives,whole){
-  const mine=++making,s=song; made=null; $('outgo').hidden=true; $('outnote').textContent=`Making “${label}”…`;
-  try{const b=await makeWav(s,gives,p=>{if(mine===making)$('outnote').textContent=`Making “${label}”… ${Math.min(100,Math.round(p*100))}%`},whole); if(mine!==making) return;
+  const mine=++making,s=song,at=how==='set'&&changed()?{speed:settings.speed/100,semis:settings.semis}:null; if(at)label+=` (${atNow().replace('♯','#').replace('♭','b')})`; helper?.terminate(); helper=null; made=null; $('outgo').hidden=true; $('outnote').textContent=`Making “${label}”…`;
+  try{const b=await makeWav(s,gives,p=>{if(mine===making)$('outnote').textContent=`Making “${label}”… ${Math.min(100,Math.round(p*100))}%`},whole,at); if(mine!==making) return;
     made=new File([b],`${s.title} - ${label}.wav`.replace(/[\/:\\]/g,'-'),{type:'audio/wav'});
     $('outnote').textContent=`“${label}” is ready: ${Math.round(b.size/1e6)} MB.`; $('outgo').textContent='Save or send '+label; $('outgo').hidden=false; $('outgo').scrollIntoView({block:'nearest'}); log(`made ${label}: ${Math.round(b.size/1e6)} MB`)}
   catch(e){if(mine!==making)return;log('making a file failed: '+e.message);$('outnote').textContent=`Couldn’t make “${label}”: ${e.message}.`}
@@ -36,13 +49,16 @@ $('outgo').onclick=async()=>{
     else{const u=URL.createObjectURL(made),a=el('a',{href:u,download:made.name});a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);$('outnote').textContent='Saved to your downloads.'}}
   catch(e){if(e.name!=='AbortError'){log('sharing failed: '+e.name+' '+e.message);$('outnote').textContent='The Share sheet didn’t open. Tap once more.'}}
 };
+document.querySelectorAll('[data-how]').forEach(b=>b.onclick=()=>{how=b.dataset.how;making++;made=null;$('outgo').hidden=true;drawOuts()});
 function drawOuts(){
+  $('outhow').hidden=true;
   const row=(label,about,fn)=>el('div',{className:'row'},el('button',{onclick:fn},el('b',{textContent:label}),...(about?[el('span',{className:'soft',textContent:about})]:[])));
   if(song===EXAMPLE||busy){$('outs').replaceChildren();$('outnote').textContent=busy?'Wait until the song has opened.':'The example tune can’t be saved. Your own songs can.';return}
-  $('outnote').textContent=PARTS_NOTE;
-  $('outs').replaceChildren(row('My mix','With your volumes, left and right, and solo',()=>{const now=Object.fromEntries(parts.map(n=>[n,level(n)]));prepareOut('My mix',n=>now[n],true)}),
+  const set=changed(); $('outhow').hidden=!set; if(set) document.querySelector('[data-how=set]').textContent=atNow().replace(/^i/,'I'); document.querySelectorAll('[data-how]').forEach(b=>press(b,b.dataset.how===how));
+  $('outnote').textContent=set?(how==='set'?'WAV files, at the speed and key you’ve set.':'WAV files, at the song’s own speed and key.'):'WAV files. Change the speed or key first, and they’re saved that way.';
+  $('outs').replaceChildren(row('My mix','With your volumes, pan and solo',()=>{const now=Object.fromEntries(parts.map(n=>[n,level(n)]));prepareOut('My mix',n=>now[n],true)}),
     row('Whole song','As it was',()=>{const at=Object.fromEntries(parts.map(n=>[n,home(n)/100]));prepareOut('Whole song',n=>({vol:1,pan:at[n]}),true)}),
     ...parts.map(p=>row(p,'',()=>prepareOut(p,n=>n===p?{vol:1,pan:0}:null,false))));
 }
 $('more').onclick=()=>{$('moresheet').hidden=false;$('outgo').hidden=true;drawOuts();drawLevel();$('moredone').focus({preventScroll:true})};
-$('moredone').onclick=$('moreshade').onclick=()=>{$('moresheet').hidden=true;making++;made=null};
+$('moredone').onclick=$('moreshade').onclick=()=>{$('moresheet').hidden=true;making++;made=null;helper?.terminate();helper=null};

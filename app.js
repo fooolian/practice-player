@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='13', $=id=>document.getElementById(id);
+const VERSION='14', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -44,7 +44,7 @@ const say=s=>{$('msg').textContent=s;$('msg').hidden=!s};
 let turn=0;
 async function openSong(s,at,andPlay){
   const mine=++turn; busy=true; wanted=!!andPlay; hand=null; fine=null; const old=stopSound(); const c=startSound(); // both inside the tap
-  song=s; my=Object.assign({speed:100,semis:0,pos:0,snap:true,climb:false,loops:[],mix:{},solo:null},s.my); my.loops=my.loops||[]; from=null; tapping=null;
+  song=s; my=Object.assign({speed:100,semis:0,pos:0,snap:true,climb:false,loops:[],mix:{},solo:null},s.my); my.loops=my.loops||[]; from=null; tapping=null; entered=-1; dated(my); snap=things(my);
   settings.speed=my.speed; settings.semis=my.semis; settings.loop=null; pos=at??my.pos??0; length=s.seconds; peaks=[]; lanes=[];
   $('songs').hidden=true; $('player').hidden=false; say('Opening…'); parts=[]; draw();
   try{
@@ -57,8 +57,18 @@ async function openSong(s,at,andPlay){
   draw();
 }
 let parts=[], keepLoop=null, saving=0;
-function keep(){if(!song||song===EXAMPLE)return;clearTimeout(saving);const s=song;s.my=my;saving=setTimeout(()=>saveSong(s).catch(e=>log('not saved: '+e.message)),400)}
-$('back').onclick=async()=>{my.pos=pos;keep();turn++;from=null;$('player').hidden=true;$('songs').hidden=false;busy=false;stopSound();drawSongs();lookAtMini()};
+function keep(){if(!song||song===EXAMPLE)return;clearTimeout(saving);const s=song;s.my=my;noticeChanges();saving=setTimeout(()=>{saving=0;saveSong(s).catch(e=>log('not saved: '+e.message))},400)}
+/* What carries over to your other devices, through the Mini (mini.js). Each thing remembers when you last changed it (my.when), and the newest wins.
+   Where you are in the song, and what's solo, stay on each device. */
+const CARRIED={speed:100,semis:0,snap:true,climb:false,loops:[],sections:undefined,lyrics:undefined,mix:{},bpm:undefined,key:undefined};
+let snap={};
+const carried=(m,k)=>k==='mix'?Object.fromEntries(Object.entries(m.mix||{}).filter(([,v])=>v.vol||v.off||v.pan)):m[k]===undefined?CARRIED[k]:m[k]; // untouched parts don't count as a change
+const things=m=>Object.fromEntries(Object.keys(CARRIED).map(k=>[k,JSON.stringify(carried(m,k))]));
+function dated(m){if(m.when)return;m.when={};const t=things(m);for(const k in CARRIED)if(t[k]!==JSON.stringify(CARRIED[k])){m.when[k]=1;m.dirty=true}} // changes from before version 14: older than anything newer
+function noticeChanges(){const t=things(my);let any=false;for(const k in t)if(t[k]!==snap[k]){my.when[k]=Date.now();any=true}snap=t;if(any){my.dirty=true;carrySoon()}}
+/* Changes that came from another device, for the song that's open. */
+function takeIn(got){for(const [k,v] of got){if(v===null)delete my[k];else my[k]=v}snap=things(my);settings.speed=my.speed;settings.semis=my.semis;if(!busy){change();mixNow()}draw()}
+$('back').onclick=async()=>{my.pos=pos;keep();clearTimeout(saving);saving=0;if(song!==EXAMPLE)await saveSong(song).catch(e=>log('not saved: '+e.message));turn++;from=null;$('player').hidden=true;$('songs').hidden=false;busy=false;stopSound();drawSongs();lookAtMini()};
 
 /* ---- playing ---- */
 let going=false, restarts=0;
@@ -80,6 +90,7 @@ function tick(){
   if(playing&&rounds&&my.climb&&settings.speed<100){setSpeed(Math.min(100,settings.speed+5));rounds=0}
   if(playing&&!settings.loop&&pos>=length){go(false).then(()=>{pos=0;my.pos=0})}
   if(stalled()&&!busy){log('the sound stalled');if(restarts++<2){keepLoop=settings.loop;openSong(song,pos,true)}else{seen.at=Date.now();say('The phone keeps stopping the sound. Close the player and open it again.')}}
+  if(entered>=0&&hand===null&&secs().findLastIndex(s=>s.a<=pos+.01)!==entered)entered=-1;
   wave(); progress(); follow1(); heads();
 }
 setInterval(tick,80);
@@ -161,7 +172,9 @@ const called=i=>{const s=secs(),same=s.filter(x=>x.name===s[i].name);return same
 const here=()=>Math.max(0,secs().findLastIndex(s=>s.a<=shown()+.01));
 const picked=()=>{const l=settings.loop;return l?secs().findIndex((s,i)=>Math.abs(s.a-l[0])<.01&&Math.abs(ends(i)-l[1])<.01):-1};
 const mine=()=>my.sections??=secs().map(s=>({...s}));
-function loopSection(i){from=null;const s=secs()[i];pos=s.a;settings.loop=[s.a,ends(i)];change({active:playing,input:pos});my.pos=pos;keep();draw()}
+let entered=-1; // the section you last tapped, for as long as you're still in it
+function playSection(i){entered=i;land(secs()[i].a);if(!playing)go(true)}
+function loopSection(i){from=null;entered=i;const s=secs()[i];pos=s.a;settings.loop=[s.a,ends(i)];change({active:playing,input:pos});my.pos=pos;keep();draw()}
 /* Where one section ends the next begins, so moving an edge changes both. */
 function moveEdge(k,t){const s=secs();if(k<1||k>=s.length||t<s[k-1].a+.3||t>ends(k)-.3)return;const i=picked();mine()[k].a=t;keep();setLoop(secs()[i].a,ends(i));draw()}
 function rename(i){
@@ -180,19 +193,19 @@ function join(i){if(!i||!confirm(`Join “${called(i)}” onto “${called(i-1)}
 function drawSections(){
   const on=picked();
   $('loops').replaceChildren(...secs().map((s,i)=>{
-    const b=el('button',{className:'run',ariaLabel:`${called(i)}, ${mmss(s.a)} to ${mmss(ends(i))}. Go there`,onclick:e=>{if(!e.detail)land(s.a)}},el('b',{textContent:called(i)}),el('span',{className:'soft num',textContent:mmss(s.a)+'–'+mmss(ends(i))})); b.dataset.i=i;
+    const b=el('button',{className:'run',ariaLabel:`${called(i)}, ${mmss(s.a)} to ${mmss(ends(i))}. Play it`,onclick:e=>{if(!e.detail)playSection(i)}},el('b',{textContent:called(i)}),el('span',{className:'soft num',textContent:mmss(s.a)+'–'+mmss(ends(i))})); b.dataset.i=i;
     const loop=el('button',{className:'more loop',textContent:'Loop',ariaLabel:'Loop '+called(i),onclick:()=>on===i?$('loopoff').onclick():loopSection(i)}); press(loop,on===i);
     return el('div',{className:'row sec'+(on===i?' on':'')},b,loop,pen(i))}),
     el('div',{className:'two'},el('button',{className:'btn',textContent:'Split here',onclick:splitHere}),el('button',{className:'btn',textContent:'Join to the one before',disabled:on<1,onclick:()=>join(on)})),
     ...(my.sections&&song.sections?.length?[el('button',{className:'link quiet mid',textContent:'Put back the Mini’s guess',onclick:()=>{if(confirm('Put back the Mini’s guess? Your names and changes to these sections go.')){delete my.sections;settings.loop=null;change({active:playing,input:pos});keep();draw()}}})]:[]));
 }
 function pen(i){const b=el('button',{className:'more',ariaLabel:'Rename '+called(i),onclick:()=>rename(i)});b.innerHTML='<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l.8-3.500L13.500 3.800l2.700 2.700L7.500 15.200z"/></svg>';return b}
-/* Tap or slide along a section to move within it; the sound moves on letting go. Sliding up or down still scrolls the list.
+/* The first tap on a section plays it from its start. After that, a tap moves to that spot in it. Sliding always does; the sound moves on letting go. Sliding up or down still scrolls the list.
    Listens on the list, not the rows, because the rows are made afresh whenever something changes. */
 (()=>{
   const box=$('loops'); let on=null;
   const at=x=>{const s=secs()[on.i],r=on.r,f=x-r.left<14?0:Math.min(1,(x-r.left)/r.width);return Math.max(0,Math.min(length-.05,ends(on.i)-.05,s.a+f*(ends(on.i)-s.a)))};
-  const done=ok=>e=>{if(!on||e.pointerId!==on.id)return;const p=at(e.clientX);on=null;hand=null;if(ok)land(p);else{wave();progress()}};
+  const done=ok=>e=>{if(!on||e.pointerId!==on.id)return;const p=at(e.clientX),i=on.i,tap=hand===null;on=null;hand=null;if(ok&&tap&&entered!==i)playSection(i);else if(ok){entered=i;land(p)}else{wave();progress()}};
   box.addEventListener('pointerdown',e=>{const b=e.target.closest('.run');if(!b||on||busy||!length||(e.pointerType==='mouse'&&e.button))return;on={id:e.pointerId,i:+b.dataset.i,r:b.getBoundingClientRect(),x:e.clientX};box.setPointerCapture(e.pointerId)});
   box.addEventListener('pointermove',e=>{if(!on||e.pointerId!==on.id||hand===null&&Math.abs(e.clientX-on.x)<6)return;hand=at(e.clientX);wave();progress()});
   box.addEventListener('pointerup',done(true)); box.addEventListener('pointercancel',done(false));
@@ -231,13 +244,13 @@ function mixNow(){lanes.forEach(({g,pan},i)=>{const l=level(parts[i]);g.gain.set
 function mixed(redraw=true){mixNow();keep();if(redraw)drawParts()}
 function drawParts(){
   document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); document.querySelectorAll('[data-behind]').forEach(b=>press(b,b.dataset.behind===rest)); drawLevel(); $('behind').hidden=!my.solo; $('calm').hidden=!!my.solo;
-  const pan=mode==='pan', when=mode==='when', reads=m=>pan?(m.pan?(m.pan<0?'L ':'R ')+Math.abs(m.pan):'Mid'):m.vol<=-40?'Off':sign(m.vol)+' dB';
+  const pan=mode==='pan', when=mode==='when', reads=m=>pan?(m.pan?(m.pan<0?'L ':'R ')+Math.abs(m.pan):'0'):m.vol<=-40?'Off':sign(m.vol)+' dB';
   $('parts').replaceChildren(...parts.map(n=>{
     const m=mix(n),low=!plain&&my.solo&&!heard(n)&&behind&&!m.off,on=plain||(my.solo?heard(n)||low:!m.off),read=el('button',{className:'read num',textContent:reads(m),ariaLabel:`Put ${n} back`,onclick:()=>{plain=false;m[mode]=pan?home(n):0;mixed()}});
     const name=el('button',{className:'name',onclick:()=>{plain=false;if(my.solo)join(n);else m.off=!m.off;mixed()}},el('i'),n); press(name,on);
-    const slide=el('input',{type:'range',min:pan?-100:-40,max:pan?100:6,step:1,ariaLabel:n+(pan?' left and right':' volume')}); slide.value=m[mode]; slide.home=pan?home(n):0; slide.oninput=()=>{plain=false;press($('original'),false);m[mode]=+slide.value;read.textContent=reads(m);mixed(false)};
+    const slide=el('input',{type:'range',min:pan?-100:-40,max:pan?100:6,step:1,ariaLabel:n+(pan?' pan':' volume')}); slide.value=m[mode]; slide.home=pan?home(n):0; slide.oninput=()=>{plain=false;press($('original'),false);m[mode]=+slide.value;read.textContent=reads(m);mixed(false)};
     const solo=el('button',{className:'solo',textContent:'Solo',onclick:()=>{plain=false;my.solo=my.solo===n?null:n;my.also=[];mixed()}}); press(solo,my.solo===n);
-    const d=el('div',{className:'part'+(on?low?' low':'':' off')+(when?' when':'')},name,...(when?strip(n):[slide,read]),solo); d.style.setProperty('--c',HUES[n]||'#a9afb9'); return d}));
+    const d=el('div',{className:'part'+(on?low?' low':'':' off')+(when?' when':'')},name,...(when?strip(n):[pan?el('div',{className:'lr'},'L',slide,'R'):slide,read]),solo); d.style.setProperty('--c',HUES[n]||'#a9afb9'); return d}));
   if(when){document.querySelectorAll('.strip canvas').forEach((c,i)=>drawStrip(c,parts[i]));heads()}
 }
 /* When each part plays. 'loud' is its loudness ten times a second, in dB. 'comes' is where it's heard: [start, end] in seconds.

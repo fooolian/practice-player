@@ -46,7 +46,7 @@
   </section>
 
   <section id="tab-parts" class="grow pane" hidden>
-    <div class="seg"><button data-mode="vol">Volume</button><button data-mode="pan">Left and right</button><button data-mode="when">When</button></div>
+    <div class="seg"><button data-mode="vol">Volume</button><button data-mode="pan">Pan</button><button data-mode="when">Timeline</button></div>
     <div id="parts" class="grow"></div>
     <div class="behind" id="behind" hidden><span class="soft">The rest</span><div class="seg"><button data-behind="silent">Silent</button><button data-behind="low">Low</button><button data-behind="mid">Mid</button></div></div>
     <div class="two" id="calm"><button id="original" class="btn">Hear the original</button><button id="allback" class="btn">Put all back</button></div>
@@ -93,6 +93,7 @@
   <button id="moreshade" class="shade" aria-label="Close"></button>
   <div class="card" role="dialog" aria-label="Save, send and settings">
     <div class="head small"><h2>Save or send</h2><button id="moredone" class="link">Done</button></div>
+    <div id="outhow" class="seg" hidden><button data-how="set"></button><button data-how="own">Original</button></div>
     <p id="outnote" class="soft" role="status"></p>
     <button id="outgo" class="big go" hidden></button>
     <div id="outs"></div>

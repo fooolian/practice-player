@@ -59,4 +59,5 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--soft);font-s
 /* when each part plays */
 .part.when{grid-template-columns:102px 1fr 46px 52px}.strip{position:relative;height:40px;border-radius:8px;background:var(--card);overflow:hidden;touch-action:manipulation}.strip canvas{width:100%;height:100%;display:block}.strip i{position:absolute;top:0;bottom:0;left:var(--at,0%);width:2px;margin-left:-1px;background:#fff;pointer-events:none}
 .next{min-height:44px;display:flex;align-items:center;justify-content:center;color:var(--ink)}.off .strip{opacity:.45}
+.lr{display:flex;align-items:center;gap:6px;color:var(--soft);font-size:12px}
 #outs .row>button:first-child{min-height:50px}#outs b{font-size:16px}
