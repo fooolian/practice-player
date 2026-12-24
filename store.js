@@ -52,7 +52,8 @@ async function decodeSong(id,progress,given){ // 'given': the file itself, for s
   return {parts,gain:d.gain,peaks:d.peaks};
 }
 /* The built-in example, so there's something to play before any song arrives. */
-const EXAMPLE={id:'example',title:'Example tune',artist:'Built in',bpm:100,key:0,minor:false,seconds:38.4,beats:null};
+const EXAMPLE={id:'example',title:'Example tune',artist:'Built in',bpm:100,key:0,minor:false,seconds:38.4,beats:null,
+  lyrics:[{a:0.0,text:'Kettle on, the street still grey'},{a:4.8,text:'One light over the harbour wall'},{a:9.6,text:'Nothing here to put away'},{a:14.4,text:'Nobody waiting for a call'},{a:19.2,text:'Slow morning, take your time'},{a:24.0,text:'The day will find you anyway'},{a:28.8,text:'Coat on the hook, key in the door'},{a:33.6,text:'I know the way'}]}; // made-up words, like the tune
 function exampleSong(){
   const t=makeTune(RATE), n=t.parts[0].data.length, peaks=[];
   const parts=t.parts.map(p=>({name:{'Lead voice':'Voice',Backing:'Other'}[p.name]||p.name,channels:[0,1].map(()=>{const y=new Int16Array(n);for(let i=0;i<n;i++)y[i]=Math.max(-32768,Math.min(32767,p.data[i]*32767));return y})}));

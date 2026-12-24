@@ -53,6 +53,15 @@
     <div class="two"><button id="original" class="btn">Hear the original</button><button id="allback" class="btn">Put all back</button></div>
   </section>
 
+  <section id="tab-lyrics" class="grow pane" hidden>
+    <div class="head small"><span id="wordsec" class="soft"></span><button id="fixwords" class="link"></button></div>
+    <p id="nowords" class="soft" hidden>No words for this song yet. Tap Add words to paste them in, then tap along to time them.</p>
+    <div id="wordlist" class="grow scroll"></div>
+    <div id="lateearly" class="nudge"><span>Line starts<button data-late="-0.1" aria-label="This line starts earlier">−</button><button data-late="0.1" aria-label="This line starts later">+</button></span><button id="loopline" class="btn">Loop this line</button></div>
+    <button id="tapalong" class="btn"></button>
+    <div id="tapbar" hidden><button id="tapnow" class="big go"></button><div class="two"><button id="tapback" class="btn">Back one line</button><button id="tapstop" class="btn">Stop</button></div></div>
+  </section>
+
   <footer>
     <div class="two">
       <button class="pill opens"><b id="speedText" class="num"></b><span id="bpmText" class="soft num"></span></button>
@@ -63,7 +72,7 @@
       <button id="play" aria-label="Play"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path id="playshape"/></svg></button>
       <button id="again" aria-label="Back to the start of the loop, or of the section"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M7 7v16M23 7l-10 8 10 8z"/></svg></button>
     </div>
-    <div class="seg flat"><button data-tab="song">Song</button><button data-tab="parts">Parts</button></div>
+    <div class="seg flat"><button data-tab="song">Song</button><button data-tab="parts">Parts</button><button data-tab="lyrics">Lyrics</button></div>
   </footer>
 </main>
 
@@ -83,11 +92,19 @@
   </div>
 </div>
 
+<div id="wordsheet" class="screen" role="dialog" aria-label="The words" hidden>
+  <div class="head small"><button id="wordcancel" class="link">Cancel</button><h2>Words</h2><button id="wordsave" class="link">Save</button></div>
+  <textarea id="wordtext" class="grow" aria-label="The words, one line each" placeholder="Paste or type the words, one line each"></textarea>
+  <p class="soft">One line each. Lines you don’t change keep their timing.</p>
+  <button id="wordback" class="link quiet">Put back the Mini’s words</button>
+</div>
+
 <script src="SignalsmithStretch.js"></script>
 <script src="tune.js"></script>
 <script src="store.js"></script>
 <script src="sound.js"></script>
 <script src="app.js"></script>
+<script src="lyrics.js"></script>
 <script src="mini.js"></script>
 </body>
 </html>
