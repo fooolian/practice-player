@@ -10,12 +10,12 @@ let again=0;
 async function lookAtMini(tapped){
   if(!mini||fetching||!(tapped||onSongs())) return; fetching=true; clearTimeout(again);
   try{
-    const list=await(await ask('/songs',8000)).json(); await carry(list); const here=new Map((await allSongs()).map(s=>[s.id,s]));
+    const list=await(await ask('/songs',8000)).json(); await carry(list); const cleared=await letGoOf(list); const here=new Map((await allSongs()).map(s=>[s.id,s]));
     if(reached!==true)log('reached the Mini: '+list.length+' songs'); reached=true; missed=0;
     for(const s of list) if(here.get(s.id)?.size===s.size) had[s.id]=s.stamp; // added by hand earlier
     kept('mini-had',had); far=list.filter(s=>!here.has(s.id)&&had[s.id]); const fresh=list.filter(s=>had[s.id]!==s.stamp); let got=0;
     for(const s of fresh){if(!onSongs())break;await collect(s,fresh.length>1?` (${got+1} of ${fresh.length})`:'');got++}
-    if(got)note(got>1?got+' songs arrived from the Mini.':`“${fresh[0].title}” arrived from the Mini.`);else if(tapped)note('Connected to the Mini. Nothing new.');
+    if(got)note(got>1?got+' songs arrived from the Mini.':`“${fresh[0].title}” arrived from the Mini.`);else if(cleared)note(cleared>1?cleared+' old versions cleared away.':'An old version cleared away.');else if(tapped)note('Connected to the Mini. Nothing new.');
   }catch(e){if(reached!==false||tapped)log('the Mini: '+e.message);reached=false;
     /* Tailscale can be set to wake when this asks for the Mini, which takes a moment: so ask again soon, twice, before giving up. */
     if(!e.message.startsWith('Couldn')&&missed++<2){if(tapped)note('Waiting for Tailscale…');again=setTimeout(()=>lookAtMini(tapped),2500)}
@@ -31,6 +31,13 @@ async function carry(list){
   if(carrying) return; carrying=true; let took=0;
   try{for(const s of await allSongs()){const f=list.find(x=>x.id===s.id);if(!f||f.mine===undefined)continue;const m=isOpen(s.id)?my:(s.my||{});if(!m.when)dated(m);if(m.dirty||(m.got||0)!==f.mine)took+=await exchange(s.id,m)}}
   catch(e){log('carrying changes: '+e.message)}finally{carrying=false} if(took)log('changes taken in for '+took+(took>1?' songs':' song'));
+}
+/* Songs the Mini has put away go from this device too. Anything you changed in one is sent to the Mini first; if that fails, the song stays for now. */
+async function letGoOf(list){
+  let n=0; try{const old=await(await ask('/gone',8000)).json(), on=new Set(list.map(s=>s.id));
+    for(const s of await allSongs()){const o=!on.has(s.id)&&old.find(x=>x.id?x.id===s.id:x.title===s.title); if(!o) continue; const m=s.my||{};if(!m.when)dated(m);
+      if(o.id&&m.dirty) await exchange(s.id,m); await removeSong(s.id); delete had[s.id]; kept('mini-had',had); n++; log('cleared away '+s.title)}}
+  catch(e){log('clearing away: '+e.message)} return n;
 }
 async function exchange(id,m){
   if(isOpen(id)&&inMiddle()) return 0; const sent={...m.when}, body={}; for(const k in sent){const v=carried(m,k);body[k]=[sent[k],v===undefined?null:v]}
