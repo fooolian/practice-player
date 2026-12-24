@@ -1,0 +1,338 @@
+'use strict';
+/* ---- recording ----
+   The Record tab has four faces (rview): ready, live (counting in or recording), done (the take you've just made) and measure (how late the headphones are).
+   Everything happens on the sound engine's own clock: the song is started for an exact moment, and rec.js stamps what the microphone hears with the same clock.
+   The microphone goes on before anything plays, because turning it on stops the sound for a moment. Takes themselves: takes.js. */
+let live=null, rview='ready', review=null, recPart=null, recRange='all', mic=null, cap=null;
+const nap=ms=>new Promise(r=>setTimeout(r,ms)), NEW='New part', dB=v=>10**(v/20);
+const pref=(k,first)=>{try{return {...first,...JSON.parse(localStorage.getItem(k)||'{}')}}catch(e){return {...first}}}, remember=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const click=pref('click',{when:'count',bars:1,accent:true,sound:'Wood',vol:-6}), guide={on:false,vol:pref('guide',{vol:0}).vol}; // guide: the original of the part you're recording. Off each time.
+let late=pref('late',{ms:null}); // how late a take lands with these headphones, in ms
+const lateMs=()=>late.ms??80; // 80: measured with ordinary wired headphones on an iPhone
+const lateWords=()=>late.ms==null?'headphones not measured, 80 ms assumed':`headphones ${late.ms} ms late (${JSON.stringify(late.rounds)})`;
+const reddot=()=>el('i',{className:'reddot'});
+
+/* ---- your parts and takes, in the song ---- */
+const OWN=['#f0a3c0','#8fd0ee','#e8b25c','#d9b3f5','#6f9be8','#e08a62'], ours=()=>parts.slice(theirs.length);
+const hue=n=>theirs.includes(n)?HUES[n]||'#a9afb9':OWN[Math.max(0,n===NEW?ours().length:ours().indexOf(n))%OWN.length];
+function nameParts(){parts=[...theirs,...new Set(takes.map(t=>t.part).filter(n=>!theirs.includes(n)))]}
+const slotOf=n=>slots.find(s=>s.part===n), reviewing=n=>review&&review.take.part===n?review.hear:null;
+const guideLevel=()=>guide.on?dB(guide.vol):0;
+/* Where a take plays, the original is silent; everywhere else it carries on. */
+function masks(){
+  lanes.forEach((o,i)=>{const n=parts[i],s=slotOf(n),h=reviewing(n),want=s&&!plain&&live?.part!==n&&h!=='orig'&&h!=='both'?[s.from,s.from+s.long]:[0,0]; if(o.mask===want.join())return; o.mask=want.join(); if(node)for(const c of [i*2,i*2+1])node.mask(c,...want)});
+}
+async function placeTake(t){
+  const s=slotOf(t.part)||slots.find(s=>!s.part); if(!s) return false; const n=node, f=await fitTake(t); if(n!==node||!t.used) return true;
+  const i=theirs.indexOf(t.part), was=lives[i], target=was?.comes.length&&was.own>wholeLoud-25?was.own:theirs.length?wholeLoud-6:-16; // as loud as the part it stands in for; a new part sits a little under the whole song
+  Object.assign(s,{part:t.part,take:t,from:f.from,long:f.data.length,env:f.env,live:f.live,gain:Math.min(10**((target-f.loudness)/20),1.4/(.98*master.gain.value))});
+  node.slot(s.ch,f.from,f.data,[f.data.buffer]); refresh(); return true;
+}
+let wholeLoud=-16;
+function dropSlot(n){const s=slotOf(n);if(!s)return;s.part=s.take=null;s.g.gain.setTargetAtTime(0,ctx.currentTime,.01);node?.slot(s.ch,0,null);refresh()}
+function refresh(){
+  lives=[...lives.slice(0,theirs.length),...ours().map(n=>slotOf(n)?.live||{loud:new Float32Array(1).fill(-100),own:-100,comes:[]})];
+  if(song.own){ // its picture is made of your takes
+    const f=new Float32Array(Math.max(1,Math.ceil(length*FINE))); let top=.05; for(const s of slots)if(s.part)s.env.forEach((v,i)=>{const k=i+Math.round(s.from*FINE/RATE);if(k<f.length){f[k]=Math.max(f[k],v*Math.min(1,s.gain));top=Math.max(top,f[k])}});
+    fine=f.map(v=>v/top); peaks=Array.from({length:300},(_,k)=>{let m=0;for(let j=Math.floor(k/300*f.length);j<(k+1)/300*f.length;j++)m=Math.max(m,fine[j]);return m});
+  }
+  mixNow();
+}
+/* As a song opens. Gives back what to say if a take couldn't be read. */
+async function loadTakes(ok){
+  let bad=''; wholeLoud=lives.whole??-16; for(const t of takes.filter(t=>t.used)){if(!ok())return '';try{await placeTake(t)}catch(e){log(`take ${t.part} ${t.n} didn’t open: ${e.message}`);bad=`Take ${t.n} of ${t.part} couldn’t be opened. It hasn’t been deleted.`}} if(ok()&&ctx)refresh(); return bad;
+}
+/* Choose which one plays: a take, or null for the original. */
+async function useTake(n,t){
+  const saves=[]; for(const x of takesOf(n)) if(x.used!==(x===t)){x.used=x===t;saves.push(saveTake(x))}
+  plain=false; drawParts(); drawTakes();
+  if(!t) dropSlot(n); else{const s=slotOf(n);if(s){node?.slot(s.ch,0,null);s.part=null}
+    try{if(!await placeTake(t)){const p=playing,at=pos;await Promise.all(saves);await openSong(song,at,p)}}catch(e){log('take: '+e.message);say(`That take couldn’t be opened: ${e.message}.`)}}
+  draw();
+}
+let lastBinned=null;
+async function binTake(t){
+  t.used=false; t.binned=Date.now(); lastBinned=t; try{await putTakes(ts=>ts.put(plainTake(t)))}catch(e){t.binned=undefined;say('Couldn’t bin it: '+e.message);return}
+  if(slotOf(t.part)?.take===t) dropSlot(t.part); takes=takes.filter(x=>x!==t); nameParts(); if(my.solo&&!parts.includes(my.solo))my.solo=null; my.also=(my.also||[]).filter(n=>parts.includes(n)); if(recPart&&recPart!==NEW&&!parts.includes(recPart)) recPart=null;
+  if(song.own&&!takes.length) setLength(0); refresh(); log(`binned ${t.part} ${t.n}`);
+}
+async function unbin(){
+  const t=lastBinned; if(!t||t.song!==song.id) return; lastBinned=null; delete t.binned; takes=[...takes,t].sort((x,y)=>x.id-y.id); nameParts(); if(song.own&&t.b>length)setLength(t.b); await saveTake(t); await useTake(t.part,t);
+}
+function setLength(n){length=n;song.seconds=n;$('seek').max=Math.max(1,Math.floor(n));saveSong(song).catch(e=>log('not saved: '+e.message))}
+
+/* ---- the microphone ---- */
+const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}};
+const micName=s=>/^(iphone|ipad|built|headset|wired|usb|external|macbook|default|fake)/i.test(s||'')?s:'another microphone'; // others can hold a person's name
+async function micOpen(){
+  if(!navigator.mediaDevices?.getUserMedia) throw new Error('this browser has no microphone for web pages');
+  const c=ctx, began=performance.now(); micOn=true; session('play-and-record'); let stream;
+  try{if(!c.recReady){await c.audioWorklet.addModule('rec.js');c.recReady=true}
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}})}
+  catch(e){micOn=false;session('playback');log(`microphone refused: ${e.name} ${e.message}`);throw new Error(e.name==='NotAllowedError'?'the phone didn’t allow the microphone':'the microphone wouldn’t open ('+(e.name||e.message)+')')}
+  const track=stream.getAudioTracks()[0], m=mic={stream,peak:0,heard:false};
+  try{
+    track.onended=()=>{log('the microphone was taken away');if(live)leftPage()};
+    if(c.state!=='running') await soon(c.resume(),3000);
+    m.src=c.createMediaStreamSource(stream); m.node=new AudioWorkletNode(c,'rec',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit'}); m.quiet=c.createGain(); m.quiet.gain.value=0;
+    m.node.port.onmessage=({data})=>{let p=0;for(const v of data.data){const a=Math.abs(v);if(a>p)p=a}m.peak=Math.max(p,m.peak*.85);if(p>0)m.heard=true;cap?.put(data)};
+    m.src.connect(m.node); m.node.connect(m.quiet); m.quiet.connect(c.destination); // joined up, silently, or Safari may not run it
+    for(let i=0;i<60&&!m.heard;i++) await nap(50);
+    const s=track.getSettings?.()||{}; log(`microphone on: ${micName(track.label)}, ${s.sampleRate||'?'} Hz, in ${Math.round(performance.now()-began)} ms, output delay ${Math.round((c.outputLatency||0)*1000)} ms, ${m.heard?'hears sound':'SILENT'}`);
+    if(!m.heard) throw new Error('the microphone gave only silence'); await nap(300);
+  }catch(e){await micClose();throw e}
+}
+async function micClose(){
+  const m=mic; mic=cap=null; micOn=false; if(!m){session('playback');return}
+  m.stream.getTracks().forEach(t=>{t.onended=null;t.stop()}); if(m.node){m.node.port.postMessage('stop');m.node.port.onmessage=null} m.src?.disconnect(); m.node?.disconnect(); m.quiet?.disconnect();
+  session('playback'); await nap(150); if(ctx&&ctx.state!=='running') await soon(ctx.resume(),3000); lastUse=Date.now(); log('microphone off, sound '+ctx?.state);
+}
+/* Keeps the screen on: if the phone locked itself in the middle of a song, it would take the microphone away. */
+let awake=null;
+async function stayAwake(on){try{if(on)awake??=await navigator.wakeLock?.request('screen');else{const a=awake;awake=null;await a?.release()}}catch(e){log('screen: '+e.message)}}
+/* Catches the sound for one take, from a given moment on the engine's clock, and saves it two seconds at a time. */
+function catcher(t,first){
+  let buf=new Int16Array(PIECE), at=0, k=0, failed=null; const all=[], waiting=[]; const bars=[];
+  const store=(k,x)=>waiting.push(putTakes((_,ps)=>ps.put(x,[t.id,k])).catch(e=>{if(!failed)log('saving while recording: '+e.message);failed=e}));
+  waiting.push(putTakes(ts=>ts.put(plainTake(t))).catch(e=>{failed=e}));
+  return {bars,missing:0,
+    put({frame,data,missing}){let i=frame-first; if(i+data.length<=0)return; const n=all.length*PIECE+at; if(i>n&&i>0){this.missing+=i-Math.max(n,0)} this.missing+=missing;
+      for(let j=0;j<data.length;j++){const p=i+j-all.length*PIECE; if(p<0)continue; if(p>=PIECE){all.push(buf);store(k++,buf);buf=new Int16Array(PIECE);at=0;j--;continue} buf[p]=Math.max(-32768,Math.min(32767,Math.round(data[j]*32768)));at=p+1;
+        const b=Math.floor((i+j)/2205); if(!(Math.abs(data[j])<=(bars[b]||0))) bars[b]=Math.abs(data[j])}},
+    keepSoFar(){if(at)store(k,buf.slice(0,at))}, // the phone is about to stop us
+    async end(){cap=null;if(at){const x=buf.slice(0,at);all.push(x);store(k,x)}await Promise.all(waiting);return {raw:joined(all),failed}}};
+}
+
+/* ---- the click ---- */
+const beatsIn=()=>my.beats||4;
+/* The song's beats, doubled or halved if you've said the beat is. A recording of your own is steady from the start. */
+function beatList(){
+  if(!song.beats?.length){const q=60/bpm(),out=[];for(let t=0;t<length;t+=q)out.push(t);return out}
+  const r=bpm()/song.bpm,b=song.beats; if(r>1.5)return b.flatMap((t,i)=>i<b.length-1?[t,(t+b[i+1])/2]:[t]); return r<.75?b.filter((_,i)=>i%2===0):b;
+}
+/* When the clicks fall and when the song starts, on the engine's clock. The count-in leads up to the first beat of what you're recording. */
+function planClicks(a,b,speed,t0,open){
+  const B=open?null:beatList(), nb=beatsIn(), n=click.when==='off'?0:click.bars*nb; let j=0,gap=60/bpm(),first=0;
+  if(B){j=B.findIndex(t=>t>=a-.06);if(j<0){j=0;first=a}else{first=B[j];const d=[];for(let i=j;i<j+8&&i<B.length-1;i++)d.push(B[i+1]-B[i]);if(d.length)gap=d.sort((x,y)=>x-y)[d.length>>1]}while(first-a>=gap-.06){first-=gap;j--}}
+  const g=gap/speed, phase=(first-a)/speed, beat=t0+Math.max(n*g,phase), ts=beat-phase, one=my.one??j, loud=i=>click.accent&&((i-one)%nb+nb)%nb===0, list=[];
+  for(let i=0;i<n;i++) list.push({t:beat-(n-i)*g,loud:my.one==null?click.accent&&i%nb===0:loud(j-n+i),count:i%nb+1});
+  return {ts,count:list,through:click.when!=='all'?()=>null:open?i=>({t:ts+i*gap,loud:loud(i)}):i=>{const k=Math.max(0,B.findIndex(t=>t>=a-.06))+i;return B[k]<b?{t:ts+(B[k]-a)/speed,loud:loud(k)}:null}};
+}
+const SOUNDS={Wood:(t,l)=>(Math.sin(t*2*Math.PI*(l?1250:900))+.5*Math.sin(t*2*Math.PI*(l?2700:1950)))*Math.exp(-t*140)*.7,Beep:(t,l)=>Math.sin(t*2*Math.PI*(l?1500:1000))*Math.min(1,t*500)*Math.min(1,Math.max(0,.06-t)*200),'Hi-hat':(t,l,s)=>{const x=Math.random()*2-1,y=x-s.x;s.x=x;return y*Math.exp(-t*(l?45:90))*.6}};
+let ticking=[];
+function tickAt(when,loud){
+  const n=Math.round(RATE*.09),b=ctx.createBuffer(1,n,RATE),d=b.getChannelData(0),s={x:0},g=ctx.createGain(),src=ctx.createBufferSource(); for(let i=0;i<n;i++)d[i]=SOUNDS[click.sound](i/RATE,loud,s)*(loud||!click.accent?1:.6);
+  g.gain.value=click.vol<=-40?0:dB(click.vol); src.buffer=b; src.connect(g).connect(outlet); src.start(when); src.onended=()=>g.disconnect(); ticking.push(src); if(ticking.length>40)ticking.splice(0,20);
+}
+const hushClick=()=>{for(const s of ticking.splice(0))try{s.stop()}catch(e){}};
+
+/* ---- how much of the song ---- */
+function ranges(){
+  if(!length) return []; const out=[], l=settings.loop, on=picked();
+  if(secs().length>1){const i=on>=0?on:here();out.push({key:'sec',label:called(i),what:called(i),a:secs()[i].a,b:ends(i)})}
+  if(l&&on<0) out.push({key:'loop',label:'My loop',what:'Your loop',a:l[0],b:l[1]});
+  out.push({key:'all',label:song.own?'All of it':'Whole song',what:song.own?'All of it':'Whole song',a:0,b:length}); return out;
+}
+const rangeNow=()=>{const r=ranges();return r.find(x=>x.key===recRange)||r[r.length-1]||null};
+const partNow=()=>recPart&&(recPart===NEW||parts.includes(recPart))?recPart:recPart=['Voice','Lead','Vocals'].find(n=>theirs.includes(n))||(song.own||!theirs.length?NEW:theirs[0]);
+
+/* ---- recording one ---- */
+async function record(part=partNow()){
+  if(live||busy||!song) return;
+  let name=part; if(part===NEW){let i=1;const base=song.own?'Part ':'My part ';name=song.own?'Part 1':'My part';while(parts.includes(name))name=base+(++i)}
+  leaveTake(); const L=live={part:name,state:'mic'}, r=rangeNow(), before=settings.loop, at=pos, open=!length;
+  Object.assign(L,{range:r||{a:0,b:null,what:'All of it'},open}); rview='live'; tab='record'; say(''); stayAwake(true); draw();
+  let kept=null, trouble='';
+  try{
+    if(!node||!ctx||ctx.state==='closed'||!slotOf(name)&&!slots.some(s=>!s.part)) await openSong(song,at); // makes room for one more, or wakes everything up
+    else if(playing) await pause();
+    if(!node||busy) throw new Error('the song isn’t open'); if(ctx.state!=='running') await soon(ctx.resume(),2500);
+    settings.loop=null; plain=false; if(open&&(settings.speed!==100||settings.semis)){settings.speed=my.speed=100;settings.semis=my.semis=0}
+    if(!L.stop) await micOpen();
+    do{L.stop=L.stop==='again'?null:L.stop; if(L.stop)break; kept=await onePass(L)}while(L.stop==='again');
+  }catch(e){trouble=e.message;log('recording: '+e.message)}
+  hushClick(); if(playing) await pause().catch(()=>{}); await micClose(); stayAwake(false);
+  const t=kept; settings.loop=before;
+  if(!t){live=null;rview='ready';pos=at;await change({active:false,input:at});mixNow();say(trouble?`That didn’t work: ${trouble}.`:'');draw();return}
+  // keep it, and play it straight back
+  const m=mix(t.part); m.off=false; if(m.vol<=-40)m.vol=0; if(my.solo&&!heard(t.part)) my.also=[...(my.also||[]),t.part]; recPart=t.part; keep();
+  review={take:t,hear:'mine',before}; settings.loop=null; live=null; rview='done'; say(''); draw();
+  try{if(slotOf(t.part)){const s=slotOf(t.part);node.slot(s.ch,0,null);s.part=null} if(t.speed!==100||t.semis)say('Fitting your take to the song…'); await placeTake(t); if(t.speed!==100||t.semis)say('')}catch(e){log('playing it back: '+e.message);say(`It’s kept, but it wouldn’t play back: ${e.message}.`)}
+  if(review?.take===t){pos=t.a; await change({active:false,input:pos}); lastUse=Date.now(); await go(true)}
+  if(t.raw) say('The phone wouldn’t save this take: it may be out of room. It’s gone when you close the song, so save it now with the three dots.'); // after playing starts, which clears messages
+  draw();
+}
+async function onePass(L){
+  const {a,b,what}=L.range, speed=L.open?1:settings.speed/100, plan=planClicks(a,b,speed,ctx.currentTime+.45,L.open), ts=plan.ts;
+  const t={id:Date.now(),song:song.id,part:L.part,n:Math.max(0,...takesOf(L.part).map(t=>t.n))+1,what,a,b:L.open?null:b,speed:L.open?100:settings.speed,semis:L.open?0:settings.semis,late:lateMs(),measured:late.ms!=null,nudge:0,vol:0,used:false,state:'recording'};
+  mixNow(); const c=cap=catcher(t,Math.round((ts-LEAD)*RATE)), lag=t.late/1000; Object.assign(L,{state:'count',ts,speed,bars:c.bars,count:0,top:0});
+  if(!L.open) await playAt(a,ts); for(const x of plan.count) tickAt(x.t,x.loud);
+  const w0=performance.now(), c0=ctx.currentTime, end=L.open?Infinity:ts+(b-a)/speed; let next=0, was=c0, still=0, stopAt=null; draw();
+  for(;;){
+    const now=ctx.currentTime; if(now===was){if(++still>60){log('the sound stopped while recording');L.stop??='stop';stopAt??=now;break}}else{still=0;was=now}
+    for(let x;(x=plan.through(next))&&x.t<now+1;next++) if(x.t>now) tickAt(x.t,x.loud);
+    if(L.state==='count'){L.count=plan.count.findLast(x=>x.t<=now)?.count||0;if(now>=ts){L.state='rec';draw()}else if(L.stop==='stop')L.stop='cancel'}
+    if(L.stop==='cancel'||L.stop==='again') break;
+    if(L.stop==='stop'){stopAt??=Math.min(end,now);if(document.hidden)break}
+    L.top=Math.max(L.top,mic?.peak||0); if(now>=(stopAt??end)+lag+.15) break; await nap(40);
+  }
+  hushClick(); if(playing) await pause(); const secs=((stopAt??end)-ts)*speed;
+  if(L.stop==='cancel'||L.stop==='again'||secs<.4){cap=null; await c.end(); await deleteTake(t.id).catch(()=>{}); if(L.stop!=='again')L.stop='cancel'; log('recording '+(L.stop==='again'?'started again':'cancelled')); return null}
+  L.state='saving'; draw(); const {raw,failed}=await c.end(), behind=(performance.now()-w0)/1000-(ctx.currentTime-c0);
+  t.b=stopAt!=null||L.open?a+secs:b; delete t.state; t.used=true; for(const x of takesOf(t.part))x.used=false;
+  try{if(failed)throw failed; await putTakes(ts=>{ts.put(plainTake(t));for(const x of takesOf(t.part))ts.put(plainTake(x))})}
+  catch(e){ // one more try, all in one go
+    try{await putTakes((ts,ps)=>{for(let k=0;k*PIECE<raw.length;k++)ps.put(raw.slice(k*PIECE,(k+1)*PIECE),[t.id,k]);ts.put(plainTake(t))})}catch(e2){t.raw=raw;log('take not kept: '+e2.message)}}
+  takes.push(t); nameParts(); if(L.open) setLength(t.b);
+  log(`take: ${theirs.includes(t.part)?t.part:'own part'} ${t.n}, ${secs.toFixed(1)}s at ${t.speed}%${t.semis?', key '+t.semis:''}, loudest ${(20*Math.log10(L.top||1e-6)).toFixed(0)} dB, missing ${Math.round(c.missing/RATE*1000)} ms, engine behind ${behind.toFixed(2)}s, late ${t.late} ms${t.measured?'':' (assumed)'}, output delay ${Math.round((ctx.outputLatency||0)*1000)} ms`);
+  return t;
+}
+const songNow=()=>live?.ts?live.range.a+(ctx.currentTime-live.ts)*live.speed:null;
+/* Groovefool is being left: the phone takes the microphone, so stop here and keep what there is. */
+function leftPage(){if(!live||live.state==='measure')return;if(live.state==='rec'){live.stop??='stop';cap?.keepSoFar()}else live.stop='cancel'}
+
+/* ---- the take you've just made ---- */
+function leaveTake(){if(rview!=='live')rview='ready';if(!review)return;const l=review.before;review=null;settings.loop=l||null;if(node&&ctx){change({active:playing,input:pos});mixNow()}}
+let ending=false;
+function reviewTick(){
+  if(tab==='record') pictures(); if(!review||ending||!playing||pos<Math.min(review.take.b+.25,length-.1)) return; ending=true; const t=review.take; go(false).then(()=>{pos=t.a;ending=false;draw()});
+}
+
+/* ---- how late the headphones are ---- */
+async function measure(){
+  if(live||busy) return; const L=live={state:'measure',done:0,text:'Turning the microphone on…'}, rounds=[]; drawRecord(); stayAwake(true); let bad='';
+  try{
+    if(!ctx||ctx.state==='closed'){live=null;await openSong(song,pos);live=L;rview='measure'} if(playing) await pause(); if(ctx.state!=='running') await soon(ctx.resume(),2500);
+    // Twice, closing the microphone in between: is it the same each time?
+    for(let r=0;r<2&&!L.stop;r++){
+      await micOpen(); L.text='Listening. Keep still…'; const got=[]; cap={put:d=>got.push(d),keepSoFar(){}}; const t0=ctx.currentTime+.3, times=Array.from({length:8},(_,i)=>.2+i*.6), k=Measure.tick(RATE), b=ctx.createBuffer(1,k.length,RATE); b.copyToChannel(k.map(v=>v*.5),0);
+      for(const t of times){const s=ctx.createBufferSource();s.buffer=b;s.connect(outlet);s.start(t0+t);ticking.push(s)}
+      const stop=Date.now()+9000; while(ctx.currentTime<t0+5.4&&!L.stop){if(Date.now()>stop)throw new Error('the sound stopped');L.done=(r+Math.max(0,(ctx.currentTime-t0)/5.4))/2;drawRecord();await nap(100)}
+      const x=new Float32Array(Math.round(5.2*RATE)), from=Math.round(t0*RATE); for(const c of got){const o=c.frame-from;for(let i=Math.max(0,-o);i<c.data.length&&o+i<x.length;i++)x[o+i]=c.data[i]} hushClick(); await micClose();
+      if(!L.stop){const m=Measure.lateness(x,RATE,times);rounds.push(m);log('measuring: '+JSON.stringify(m))}
+    }
+  }catch(e){bad=e.message;log('measuring: '+bad)}
+  hushClick(); await micClose(); stayAwake(false); live=null; const ok=rounds.filter(r=>r.ms!=null&&r.how==='ticks'), far=ok.length>1&&Math.abs(ok[0].ms-ok[1].ms)>12;
+  if(L.stop){rview='ready';draw();return}
+  if(bad) L.text=`That didn’t work: ${bad}.`; else if(ok.length<2) L.text='Couldn’t hear the ticks well enough. Turn the volume up, press the earpiece closer and try again.'; else if(far) L.text=`The two tries didn’t agree (${Math.round(ok[0].ms)} and ${Math.round(ok[1].ms)} ms). Try once more.`;
+  else{late={ms:+((ok[0].ms+ok[1].ms)/2).toFixed(1),rounds:ok.map(r=>r.ms),at:Date.now()};remember('late',late);L.ok=true;L.text=`Done. These headphones are ${Math.round(late.ms)} ms late, and that’s now corrected.`;
+    // takes made before anything was measured, and not moved by hand, pick it up
+    for(const t of await allTakes().catch(()=>[])) if(!t.measured&&!t.nudge&&!t.state){const o=takes.find(x=>x.id===t.id)||t;o.late=late.ms;o.measured=true;await saveTake(o);if(o.used&&slotOf(o.part)?.take===o)await placeTake(o).catch(()=>{})}}
+  measured=L; rview='measure'; draw();
+}
+let measured=null;
+
+/* ---- drawing it ---- */
+const segs=(label,list,now,pick)=>{const d=el('div',{className:'seg',role:'group',ariaLabel:label},...list.map(([k,t])=>{const b=el('button',{textContent:t,onclick:()=>pick(k)});press(b,k===now);return b}));return d};
+const field=(label,...x)=>el('div',{className:'field'},el('span',{className:'soft',textContent:label}),...x);
+const flip=(on,fn,label)=>{const b=el('button',{className:'btn',textContent:on?'On':'Off',ariaLabel:label,onclick:fn});press(b,on);return b};
+/* A slider with − and + beside it. Two quick taps put it back, like every other slider. */
+function fader(label,lo,hi,home,get,set,read=v=>v<=-40?'Off':sign(v)+' dB'){
+  const out=el('span',{className:'num'}), s=el('input',{type:'range',min:lo,max:hi,step:1,ariaLabel:label}), show=()=>{s.value=get();out.textContent=read(get())}, to=v=>{set(Math.max(lo,Math.min(hi,v)));show()};
+  s.home=home; s.oninput=()=>to(+s.value); show(); return el('div',{className:'fader'},el('button',{className:'btn',textContent:'−',ariaLabel:label+' down',onclick:()=>to(get()-1)}),s,el('button',{className:'btn',textContent:'+',ariaLabel:label+' up',onclick:()=>to(get()+1)}),out);
+}
+const nudgeRow=(t,after)=>{const text=()=>t.nudge?Math.abs(t.nudge)+' ms '+(t.nudge<0?'earlier':'later'):'Not moved', out=el('span',{className:'num',textContent:text()}), by=d=>()=>{t.nudge=Math.max(-400,Math.min(400,t.nudge+d));out.textContent=text();saveTake(t);clearTimeout(nudging);nudging=setTimeout(()=>{if(t.used&&slotOf(t.part)?.take===t)placeTake(t).catch(e=>log('moving: '+e.message))},120)};
+  return el('div',{className:'nudger'},el('button',{className:'btn',textContent:'Earlier',onclick:by(-10)}),out,el('button',{className:'btn',textContent:'Later',onclick:by(10)}))};
+let nudging=0;
+const fmt=r=>mmss(r.a)+' to '+mmss(r.b);
+const clickWords=()=>(click.when==='off'?'Off':(click.when==='count'?'Count-in only':'All the way through')+`, ${Math.round(bpm()*(length?settings.speed/100:1))} bpm, ${beatsIn()} in a bar`);
+function drawRecord(){
+  if(tab!=='record'||!song){$('recfoot').hidden=true;$('tabs').hidden=false;$('back').disabled=false;return}
+  for(const [id,v] of [['recready','ready'],['reclive','live'],['recdone','done'],['recmeasure','measure']]) $(id).hidden=rview!==v;
+  $('tabs').hidden=!!live; $('recfoot').hidden=false; $('back').disabled=!!live; $('more').disabled=!!live; const foot=(...x)=>$('recfoot').replaceChildren(...x), first=!length;
+  if(rview==='ready'){
+    const r=rangeNow(), p=partNow(), rs=ranges(), kept=$('recready').scrollTop, n=click.when==='off'?0:click.bars*beatsIn();
+    const strip=el('canvas',{id:'recstrip',onclick:e=>{if(first||busy)return;const q=strip.getBoundingClientRect();if(settings.loop)settings.loop=null;if(secs().length>1)recRange='sec';jump((e.clientX-q.left)/q.width*length);draw()}});
+    $('recready').replaceChildren(...(lastBinned?.song===song.id?[el('div',{className:'line binned'},`Take ${lastBinned.n} binned.`,el('button',{className:'link',textContent:'Put it back',onclick:unbin}))]:[]),
+      el('div',{className:'field'},strip,el('span',{className:'soft',textContent:first?'Empty so far. Your first take sets the length.':r.key==='all'?(song.own?'Your recording so far':'The whole song')+', '+fmt(r):r.label+', '+fmt(r)})),
+      el('div',{className:'field'},el('strong',{textContent:'What are you recording?'}),el('div',{className:'chips'},...[...parts,NEW].map(n=>{const b=el('button',{className:'btn chip',onclick:()=>{recPart=n;guide.on=false;draw()}},el('i'),el('span',{textContent:n}));b.style.setProperty('--c',hue(n));press(b,n===p);return b}))),
+      ...(rs.length>1?[field('How much of the song',segs('How much of the song',rs.map(x=>[x.key,x.label]),r.key,k=>{recRange=k;draw()}))]:[]),
+      ...(theirs.includes(p)?[el('div',{className:'line'},`Hear the original ${p.toLowerCase()} too`,flip(guide.on,()=>{guide.on=!guide.on;draw()},'Hear the original too')),...(guide.on?[fader('The original',-40,12,0,()=>guide.vol,v=>{guide.vol=v;remember('guide',{vol:v})})]:[])]:[]),
+      el('div',{className:'line'},el('span',{},'Click',el('small',{textContent:clickWords()})),el('button',{className:'btn',textContent:'Set',ariaLabel:'Set the click',onclick:openClick})),
+      el('div',{className:'line'},el('span',{},'Headphones',el('small',{textContent:late.ms==null?'Not measured yet: takes may land a little early or late':'Measured, so takes land in time'})),el('button',{className:'btn',textContent:late.ms==null?'Measure':'Again',ariaLabel:'Measure the headphones',onclick:()=>{measured=null;rview='measure';if(playing)go(false);draw()}})));
+    $('recready').scrollTop=kept;
+    foot(el('button',{id:'rec',className:'recbtn',ariaLabel:'Record',disabled:busy,onclick:()=>record()},el('i')),el('span',{className:'soft',textContent:busy?'Opening…':n?`${n} clicks, then you’re on`:'Starts straight away'}));
+  }else if(rview==='live'){
+    const L=live; if(!L) return; const st=L.state; $('livewhat').replaceChildren(reddot(),{mic:'Turning the microphone on…',count:'Get ready',rec:'Recording '+(theirs.includes(L.part)?L.part.toLowerCase():L.part),saving:'Keeping it…'}[st]); $('liveabove').textContent=L.open?'You':'The song above, you below';
+    $('livecount').hidden=st==='rec'||st==='saving'; $('livewords').hidden=!$('livecount').hidden; $('livewords').replaceChildren(); L.line=-2;
+    foot(el('div',{className:'threes'},el('button',{className:'btn',textContent:'Start again',disabled:st==='mic'||st==='saving',onclick:()=>{L.stop='again'}}),el('button',{id:'recstop',className:'recbtn stop',ariaLabel:'Stop',disabled:st==='saving',onclick:()=>{L.stop=st==='mic'||st==='count'?'cancel':'stop'}},el('i')),el('button',{className:'btn',textContent:'Cancel',disabled:st==='saving',onclick:()=>{L.stop='cancel'}})),
+      el('span',{className:'soft',textContent:L.open?'Tap Stop when you’ve finished':'Stops by itself at the end'})); drawLive();
+  }else if(rview==='done'&&review){
+    const t=review.take, own=!theirs.includes(t.part);
+    $('recdone').replaceChildren(el('div',{},el('h2',{textContent:`${t.part}, take ${t.n}`}),el('span',{className:'soft',textContent:t.raw?'Not saved':own?'Kept, and added to the song':'Kept, and playing in place of the original'})),el('canvas',{id:'donewave'}),
+      field('Listen to',segs('Listen to',own?[['mine','My take'],['orig','Without it']]:[['mine','My take'],['orig','Original'],['both','Both']],review.hear,k=>{review.hear=k;mixNow();drawRecord()})),
+      field('Timing, if it needs it',nudgeRow(t)), field('Your volume (0 dB matches the song)',fader('Your volume',-40,12,0,()=>t.vol,v=>{t.vol=v;mixNow();clearTimeout(volSave);volSave=setTimeout(()=>saveTake(t),300)})),
+      el('span',{className:'soft',textContent:own||t.a<=.01&&t.b>=length-.05?`It covers ${fmt(t)}.`:`It covers ${fmt(t)}. The song’s own ${t.part.toLowerCase()} carries on everywhere else.`}));
+    const playB=el('button',{id:'recplay',className:'playbtn',ariaLabel:playing?'Pause':'Play',onclick:()=>$('play').onclick()}); playB.innerHTML=`<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="${playing?'M8 5h6v24H8zM20 5h6v24h-6z':'M10 4.500v25L30 17z'}"/></svg>`;
+    foot(el('div',{className:'threes'},el('button',{id:'recbin',className:'btn out',textContent:'Bin it',onclick:async()=>{if(playing)await go(false);leaveTake();await binTake(t);draw()}}),playB,el('button',{id:'recagain',className:'btn',onclick:()=>sameAgain(t)},reddot(),'Again'))); pictures();
+  }else if(rview==='measure'){
+    const L=live||measured, on=!!live; $('recmeasure').replaceChildren(el('div',{},el('h2',{textContent:'New headphones?'}),el('p',{className:'soft',textContent:'Measure them once, so every take lands in time. It takes 15 seconds.'})),
+      el('ol',{},...['Take the headphones out of your ears.','Hold one earpiece against the bottom edge of the phone.','Tap Measure and keep still. You’ll hear quiet ticks.'].map(x=>el('li',{textContent:x}))),el('div',{className:'field box',role:'status'},el('strong',{textContent:L?L.text:'Ready when you are'}),el('progress',{max:1,value:L?.ok?1:L?.done||0})));
+    foot(el('button',{id:'recmeas',className:'big go',disabled:on,textContent:L?.ok?'Back to recording':'Measure',onclick:()=>{if(L?.ok){rview='ready';draw()}else measure()}}),el('button',{className:'link quiet',textContent:on?'Stop':L?.ok?'Measure again':'Skip, I’ll line takes up by ear',onclick:()=>{if(on)live.stop=true;else if(L?.ok)measure();else{rview='ready';draw()}}}));
+  }else{rview='ready';drawRecord()}
+}
+/* The same stretch again, whatever has been chosen since. */
+function sameAgain(t){const p=t.part;leaveTake();pos=t.a;const r=ranges().find(x=>Math.abs(x.a-t.a)<.05&&x.what===t.what);if(r)recRange=r.key;record(p)}
+let volSave=0;
+/* The pictures: the song's own loudness, and yours. */
+function bars(g,w,mid,high,colour,to,value){g.fillStyle=colour;const n=Math.floor(w/4);for(let i=0;i<n;i++){if(i/n>=to)break;const h=Math.max(1,value(i/n,(i+1)/n)*high);g.fillRect(i*4,mid-h,2,h*2)}}
+const most=(list,a,b)=>{let m=0;if(!list)return 0;for(let i=Math.max(0,Math.floor(a)),z=Math.min(list.length,Math.max(i+1,b));i<z;i++)m=Math.max(m,list[i]||0);return m};
+const ownSection=(g,w,r)=>{if(r&&r.key!=='all'){g.fillStyle='#2b5a4e';g.fillRect(r.a/length*w,0,(r.b-r.a)/length*w,60)}};
+function pictures(){
+  if(rview==='ready'&&$('recstrip')){const b=board('recstrip');if(!b||!length)return;const {g,w,h}=b;ownSection(g,w,rangeNow());bars(g,w,h/2,h/2-6,'#8d95a1',1,(p,q)=>most(peaks,p*peaks.length,q*peaks.length));g.fillStyle='#fff';g.fillRect(Math.min(w-2,pos/length*w),0,2,h)}
+  if(rview==='done'&&review&&$('donewave')){const b=board('donewave'),t=review.take,s=slotOf(t.part),d=t.b-t.a;if(!b)return;const {g,w}=b;if(theirs.length)bars(g,w,30,22,'#8d95a1',1,(p,q)=>most(fine,(t.a+p*d)*FINE,(t.a+q*d)*FINE));if(s?.take===t)bars(g,w,86,30,hue(t.part),1,(p,q)=>most(s.env,p*s.env.length,q*s.env.length));g.fillStyle='#fff';g.fillRect(Math.max(0,Math.min(w-2,(pos-t.a)/d*w)),0,2,120)}
+}
+function drawLive(){
+  const L=live; if(!L||rview!=='live'||L.state==='measure') return; const now=L.ts?Math.max(0,ctx.currentTime-L.ts)*L.speed:0, {a,b}=L.range, d=L.open?Math.max(20,now*1.15):b-a, p=Math.min(1,now/d);
+  $('livetime').textContent=L.state==='mic'?'':mmss(now)+(L.open?'':' of '+mmss(d)); $('livecount').textContent=L.state==='count'?L.count||'':'';
+  $('livelevel').textContent=L.state!=='rec'||now<2?'':L.top>.95?'Too loud: move back a little':L.top<.008?'Very quiet: is the microphone covered?':'Level: good';
+  const c=board('livewave'); if(c){const {g,w}=c,q=L.bars||[],top=Math.max(.05,...q.filter(x=>x)); if(!L.open)bars(g,w,30,22,'#8d95a1',1,(x,y)=>most(fine,(a+x*d)*FINE,(a+y*d)*FINE)); const at=x=>(LEAD+lateMs()/1000+x*d/L.speed)*20; if(L.state!=='count')bars(g,w,86,30,'#e8705c',p,(x,y)=>most(q,at(x),at(y))/top); g.fillStyle='#fff';g.fillRect(Math.min(w-2,p*w),0,2,120)}
+  if(L.state==='rec'){const W=words(),k=lineAt(a+now+.15);if(k!==L.line&&W.length&&!L.open){L.line=k;$('livewords').replaceChildren(...W.slice(Math.max(0,k-1),Math.max(0,k)+3).map((l,i)=>el('p',{textContent:l.text,className:Math.max(0,k-1)+i===k?'now':''})))}}
+}
+$('newrec').onclick=async()=>{
+  const all=await Promise.race([allSongs().catch(()=>[]),nap(300).then(()=>[])]); let i=1; while(all.some(s=>s.title==='Recording '+i))i++;
+  const s={id:'own-'+Date.now(),own:true,title:'Recording '+i,artist:'',bpm:100,key:NaN,minor:false,seconds:0,beats:null,added:Date.now(),my:{}}; tab='record'; recPart=NEW; openSong(s); saveSong(s).catch(e=>{log('new recording not saved: '+e.message);say('The phone wouldn’t save this: '+e.message)});
+};
+$('mypart').onclick=()=>{recPart=NEW;tab='record';draw()};
+document.querySelector('[data-tab=record]').addEventListener('click',()=>{if(settings.loop&&!live&&rview==='ready'){recRange=picked()>=0?'sec':'loop';drawRecord()}});
+
+/* ---- takes, in Parts ---- */
+function takeRow(n){
+  const list=takesOf(n), t=usedTake(n), last=t||list[list.length-1], name=el('button',{className:'name',onclick:()=>{const m=mix(n);plain=false;if(my.solo)join(n);else m.off=!m.off;mixed()}},el('i'),el('span',{},el('b',{textContent:n}))), on=my.solo?heard(n)||behind&&!mix(n).off:!mix(n).off; press(name,on);
+  const d=el('div',{className:'part pick'+(on?'':' off')},name,...(list.length?[segs('Which one plays: '+n,[['orig',theirs.includes(n)?'Original':'None'],['take','Take '+last.n]],t?'take':'orig',k=>useTake(n,k==='take'?last:null)),el('button',{className:'link',textContent:'All '+list.length,ariaLabel:'All takes of '+n,onclick:()=>openTakesOf(n)})]:[el('button',{className:'link',onclick:()=>{recPart=n;tab='record';draw()}},reddot(),'Record one')]));
+  d.style.setProperty('--c',hue(n)); return d;
+}
+let sheetOf=null;
+function openTakesOf(n){sheetOf=n;$('takesheet').hidden=false;drawTakes();$('takedone').focus({preventScroll:true})}
+function drawTakes(){
+  const n=sheetOf; if(!n||$('takesheet').hidden) return; const own=!theirs.includes(n), now=usedTake(n), close=()=>{$('takesheet').hidden=true;sheetOf=null}; if(!parts.includes(n)){close();return} $('taketitle').textContent=n+': which one plays?';
+  const row=(t,label,about)=>{const b=el('button',{onclick:()=>useTake(n,t)},el('b',{textContent:label}),el('span',{className:'soft',textContent:about}));press(b,(now||null)===t);return el('div',{className:'row take'+((now||null)===t?' on':'')},b,...(t?[el('button',{className:'out',textContent:'Bin',ariaLabel:'Bin '+label,onclick:async()=>{await binTake(t);draw();drawTakes()}})]:[]))};
+  $('takerows').replaceChildren(row(null,own?'None':'The original',own?'Leave this part out':'Always there, never changed'),...takesOf(n).map(t=>row(t,'Take '+t.n,`${t.what}${own||t.what==='Whole song'?'':', original elsewhere'}${t.speed!==100?`, sung at ${t.speed}%`:''} · ${fmt(t)}`)),
+    ...(lastBinned?.song===song.id?[el('div',{className:'line binned'},`Take ${lastBinned.n} binned.`,el('button',{className:'link',textContent:'Put it back',onclick:async()=>{await unbin();drawTakes()}}))]:[]),
+    ...(now?[field('Move the one in use',nudgeRow(now))]:[]), el('button',{className:'btn',onclick:()=>{close();recPart=n;tab='record';draw()}},reddot(),'Record another'),
+    ...(own?[el('button',{className:'link quiet',textContent:'Rename this part',onclick:()=>renamePart(n)})]:[]));
+}
+async function renamePart(n){
+  const to=prompt('Name this part',n)?.trim().slice(0,20); if(!to||to===n) return; if(parts.includes(to)||to===NEW){alert('There’s already a part of that name.');return}
+  for(const t of await allTakes()) if(t.song===song.id&&t.part===n){const o=takes.find(x=>x.id===t.id)||t;o.part=to;await saveTake(o)}
+  if(my.mix[n]){my.mix[to]=my.mix[n];delete my.mix[n]} if(my.solo===n)my.solo=to; my.also=(my.also||[]).map(x=>x===n?to:x); if(recPart===n)recPart=to; const s=slotOf(n); if(s)s.part=to; nameParts(); refresh(); keep(); sheetOf=to; draw(); drawTakes();
+}
+$('takedone').onclick=$('takeshade').onclick=()=>{$('takesheet').hidden=true;sheetOf=null;draw()};
+
+/* ---- the click's own sheet ---- */
+let taps=[];
+function openClick(){$('clicksheet').hidden=false;drawClick();$('clickdone').focus({preventScroll:true})}
+$('clickdone').onclick=$('clickshade').onclick=()=>{$('clicksheet').hidden=true;draw()};
+function drawClick(){
+  const set=(k,v)=>{click[k]=v;remember('click',click);drawClick()}, first=song.own&&!takes.length, speed=v=>{song.bpm=v;delete my.bpm;saveSong(song).catch(()=>{})}, kept=$('clickrows').parentNode.scrollTop;
+  const tap=el('button',{className:'btn',textContent:'Tap the speed here',onclick:()=>{const now=performance.now();taps=[...taps.filter(x=>now-x<3000),now].slice(-6);if(taps.length>1){speed(Math.max(40,Math.min(220,Math.round(60000*(taps.length-1)/(now-taps[0])))));row.replaceChildren(bpmFader())}else tap.textContent='Keep tapping…'}}), bpmFader=()=>fader('Beats a minute',40,220,100,()=>Math.round(song.bpm),speed,v=>v+' bpm'), row=el('div',{},bpmFader());
+  $('clickrows').replaceChildren(field('When',segs('When the click plays',[['off','Off'],['count','Count-in'],['all','All the way']],click.when,v=>set('when',v))),...(click.when==='off'?[]:[
+    field('Count-in',segs('Count-in',[[0,'None'],[1,'1 bar'],[2,'2 bars']],click.bars,v=>set('bars',v))),
+    ...(first?[field('Speed, in beats a minute',row,tap)]:song.own?[el('span',{className:'soft',textContent:`${Math.round(song.bpm)} bpm. The speed is fixed now, so new takes match the ones you have.`})]:[]),
+    field('Beats in a bar',segs('Beats in a bar',[2,3,4,5,6].map(n=>[n,String(n)]),beatsIn(),v=>{my.beats=v;delete my.one;keep();drawClick()})),
+    ...(song.own?[]:[el('div',{className:'line'},el('span',{},'Follows the song’s own beats',el('small',{textContent:'Louder click in the wrong place? Move it one beat.'})),el('button',{className:'btn',textContent:'Move it',onclick:()=>{const r=rangeNow(),j=Math.max(0,beatList().findIndex(t=>t>=r.a-.06));my.one=((my.one??j)+1);keep();moved()}}))]),
+    el('div',{className:'line'},'Louder on beat 1',flip(click.accent,()=>set('accent',!click.accent),'Louder on beat 1')),
+    field('Sound',segs('Click sound',Object.keys(SOUNDS).map(k=>[k,k]),click.sound,v=>{set('sound',v);if(ctx?.state==='running'&&!playing)for(let i=0;i<4;i++)tickAt(ctx.currentTime+.05+i*.5,!i&&click.accent)})),
+    field('Volume',fader('Click volume',-40,6,-6,()=>click.vol,v=>{click.vol=v;remember('click',click)}))])); $('clickrows').parentNode.scrollTop=kept;
+}
+const moved=()=>{const b=[...document.querySelectorAll('#clickrows .line .btn')].find(b=>b.textContent==='Move it');if(b){b.textContent='Moved';setTimeout(()=>{b.textContent='Move it'},900)}};

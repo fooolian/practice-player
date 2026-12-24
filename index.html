@@ -20,7 +20,7 @@
   <input id="find" type="search" placeholder="Find a song" aria-label="Find a song">
   <div id="list" class="grow"></div>
   <p id="note" class="soft" role="status"></p>
-  <label class="big go" id="addlabel">Add songs<input id="add" type="file" multiple></label>
+  <div class="two"><label class="big go" id="addlabel">Add songs<input id="add" type="file" multiple></label><button id="newrec" class="big plainbig"><i class="reddot"></i>New recording</button></div>
   <button id="mini" class="link quiet"></button>
   <button id="report" class="link quiet">Copy a report for Claude</button>
 </main>
@@ -46,9 +46,10 @@
   </section>
 
   <section id="tab-parts" class="grow pane" hidden>
-    <div class="seg"><button data-mode="vol">Volume</button><button data-mode="pan">Pan</button><button data-mode="when">Timeline</button></div>
+    <div class="seg"><button data-mode="vol">Volume</button><button data-mode="pan">Pan</button><button data-mode="when">Timeline</button><button data-mode="takes">Takes</button></div>
     <div id="parts" class="grow"></div>
     <div class="behind" id="behind" hidden><span class="soft">The rest</span><div class="seg"><button data-behind="silent">Silent</button><button data-behind="low">Low</button><button data-behind="mid">Mid</button></div></div>
+    <button id="mypart" class="btn" hidden><i class="reddot"></i>Add a part of my own</button>
     <div class="two" id="calm"><button id="original" class="btn">Hear the original</button><button id="allback" class="btn">Put all back</button></div>
   </section>
 
@@ -61,15 +62,29 @@
     <div id="tapbar" hidden><button id="tapnow" class="big go"></button><div class="two"><button id="tapback" class="btn">Back one line</button><button id="tapstop" class="btn">Stop</button></div></div>
   </section>
 
+  <section id="tab-record" class="grow pane" hidden>
+    <div id="recready" class="grow scroll recpane"></div>
+    <div id="reclive" class="grow recpane" hidden>
+      <div class="head small"><strong id="livewhat"></strong><span id="livetime" class="soft num"></span></div>
+      <canvas id="livewave" aria-hidden="true"></canvas>
+      <div class="head"><span id="liveabove" class="soft"></span><span id="livelevel" class="soft"></span></div>
+      <div id="livecount" class="grow num" role="status"></div>
+      <div id="livewords" class="grow"></div>
+    </div>
+    <div id="recdone" class="grow scroll recpane" hidden></div>
+    <div id="recmeasure" class="grow scroll recpane" hidden></div>
+  </section>
+
   <footer>
-    <div class="transport">
+    <div id="recfoot" hidden></div>
+    <div class="transport" id="deck">
       <button class="pill opens"><b id="speedText" class="num"></b><span id="bpmText" class="soft num"></span></button>
       <button id="earlier" aria-label="Back a little"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M14 7l-8 8 8 8M24 7l-8 8 8 8"/></svg></button>
       <button id="play" aria-label="Play"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path id="playshape"/></svg></button>
       <button id="again" aria-label="Back to the start of the loop, or of the section"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M7 7v16M23 7l-10 8 10 8z"/></svg></button>
       <button class="pill opens"><b id="keyText"></b><span id="semiText" class="soft num"></span></button>
     </div>
-    <div class="seg flat"><button data-tab="song">Song</button><button data-tab="parts">Parts</button><button data-tab="lyrics">Lyrics</button></div>
+    <div class="seg flat" id="tabs"><button data-tab="song">Song</button><button data-tab="parts">Parts</button><button data-tab="lyrics">Lyrics</button><button data-tab="record">Record</button></div>
   </footer>
 </main>
 
@@ -97,11 +112,22 @@
     <p id="outnote" class="soft" role="status"></p>
     <button id="outgo" class="big go" hidden></button>
     <div id="outs"></div>
+    <button id="songname" class="link" hidden>Rename this recording</button>
     <div class="head small rule"><h2>When you solo a part</h2></div>
     <p class="soft">How loud the rest are on Low and Mid. The same for every song.</p>
     <label class="behind"><span>Low</span><input id="setlow" type="range" min="-30" max="-3" step="1"><output class="read num" id="islow"></output></label>
     <label class="behind"><span>Mid</span><input id="setmid" type="range" min="-30" max="-3" step="1"><output class="read num" id="ismid"></output></label>
   </div>
+</div>
+
+<div id="clicksheet" class="over" hidden>
+  <button class="shade" id="clickshade" aria-label="Close"></button>
+  <div class="card" role="dialog" aria-label="Click"><div class="head small"><h2>Click</h2><button id="clickdone" class="link">Done</button></div><div id="clickrows" class="recpane"></div></div>
+</div>
+
+<div id="takesheet" class="over" hidden>
+  <button class="shade" id="takeshade" aria-label="Close"></button>
+  <div class="card" role="dialog" aria-label="Takes"><div class="head small"><h2 id="taketitle"></h2><button id="takedone" class="link">Done</button></div><div id="takerows" class="recpane"></div></div>
 </div>
 
 <div id="wordsheet" class="screen" role="dialog" aria-label="The words" hidden>
@@ -115,7 +141,10 @@
 <script src="tune.js"></script>
 <script src="store.js"></script>
 <script src="sound.js"></script>
+<script src="measure.js"></script>
 <script src="app.js"></script>
+<script src="takes.js"></script>
+<script src="record.js"></script>
 <script src="lyrics.js"></script>
 <script src="export.js"></script>
 <script src="mini.js"></script>

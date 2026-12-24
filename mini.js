@@ -15,6 +15,7 @@ async function lookAtMini(tapped){
     for(const s of list) if(here.get(s.id)?.size===s.size) had[s.id]=s.stamp; // added by hand earlier
     kept('mini-had',had); far=list.filter(s=>!here.has(s.id)&&had[s.id]); const fresh=list.filter(s=>had[s.id]!==s.stamp); let got=0;
     for(const s of fresh){if(!onSongs())break;await collect(s,fresh.length>1?` (${got+1} of ${fresh.length})`:'');got++}
+    if(got)await carry(list); // a song that comes back brings your changes with it
     if(got)note(got>1?got+' songs arrived from the Mini.':`“${fresh[0].title}” arrived from the Mini.`);else if(cleared)note(cleared>1?cleared+' old versions cleared away.':'An old version cleared away.');else if(tapped)note('Connected to the Mini. Nothing new.');
   }catch(e){if(reached!==false||tapped)log('the Mini: '+e.message);reached=false;
     /* Tailscale can be set to wake when this asks for the Mini, which takes a moment: so ask again soon, twice, before giving up. */
@@ -26,16 +27,17 @@ async function lookAtMini(tapped){
    what changed here and takes in what changed elsewhere. 'dirty': something here hasn't reached the Mini yet. 'got': the Mini's count when we last looked. */
 let carrying=false, later=0;
 const isOpen=id=>!$('player').hidden&&song?.id===id;
-const inMiddle=()=>tapping!==null||hand!==null||!$('wordsheet').hidden;
+const inMiddle=()=>live||tapping!==null||hand!==null||!$('wordsheet').hidden;
 async function carry(list){
   if(carrying) return; carrying=true; let took=0;
-  try{for(const s of await allSongs()){const f=list.find(x=>x.id===s.id);if(!f||f.mine===undefined)continue;const m=isOpen(s.id)?my:(s.my||{});if(!m.when)dated(m);if(m.dirty||(m.got||0)!==f.mine)took+=await exchange(s.id,m)}}
+  if(live){carrying=false;return} try{for(const s of await allSongs()){const f=list.find(x=>x.id===s.id);if(!f||f.mine===undefined)continue;const m=isOpen(s.id)?my:(s.my||{});if(!m.when)dated(m);if(m.dirty||(m.got||0)!==f.mine)took+=await exchange(s.id,m)}}
   catch(e){log('carrying changes: '+e.message)}finally{carrying=false} if(took)log('changes taken in for '+took+(took>1?' songs':' song'));
 }
 /* Songs the Mini has put away go from this device too. Anything you changed in one is sent to the Mini first; if that fails, the song stays for now. */
 async function letGoOf(list){
   let n=0; try{const old=await(await ask('/gone',8000)).json(), on=new Set(list.map(s=>s.id));
-    for(const s of await allSongs()){const o=!on.has(s.id)&&old.find(x=>x.id?x.id===s.id:x.title===s.title); if(!o) continue; const m=s.my||{};if(!m.when)dated(m);
+    const sung=new Set((await allTakes()).map(t=>t.song)); // a song you've recorded over stays, so your takes keep their place
+    for(const s of await allSongs()){const o=!s.own&&!sung.has(s.id)&&!on.has(s.id)&&old.find(x=>x.id?x.id===s.id:x.title===s.title); if(!o) continue; const m=s.my||{};if(!m.when)dated(m);
       if(o.id&&m.dirty) await exchange(s.id,m); await removeSong(s.id); delete had[s.id]; kept('mini-had',had); n++; log('cleared away '+s.title)}}
   catch(e){log('clearing away: '+e.message)} return n;
 }
@@ -53,7 +55,7 @@ async function exchange(id,m){
 /* While a song is open: a few seconds after you change something, and now and then in case another device changed it. */
 function carrySoon(ms=2500){clearTimeout(later);later=setTimeout(carryOpen,ms)}
 async function carryOpen(){
-  if(!mini||carrying||$('player').hidden||!song||song===EXAMPLE||!my) return; const id=song.id; carrying=true;
+  if(!mini||carrying||$('player').hidden||!song||song===EXAMPLE||song.own||live||!my) return; const id=song.id; carrying=true;
   try{if(my.dirty)await exchange(id,my);else if(!document.hidden){const f=(await(await ask('/songs',8000)).json()).find(x=>x.id===id);if(f?.mine!==undefined&&isOpen(id)&&(my.got||0)!==f.mine)await exchange(id,my)}}
   catch(e){}finally{carrying=false} // no Mini just now: it stays marked, and goes next time
 }

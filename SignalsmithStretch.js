@@ -1,4 +1,4 @@
-/* Signalsmith Stretch 1.3.2 (MIT, see SignalsmithStretch-LICENSE.txt) with one change, marked CHANGED: it can hold sound as 16-bit numbers. */
+/* Signalsmith Stretch 1.3.2 (MIT, see SignalsmithStretch-LICENSE.txt) with two changes, marked CHANGED: it can hold sound as 16-bit numbers, and it can hold your own takes. */
 var SignalsmithStretch = (() => {
   var _scriptName = typeof document != 'undefined' ? document.currentScript?.src : undefined;
   
@@ -48,7 +48,18 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 				loopEnd: 0
 			}];
 			
+			// CHANGED for the practice app: your own takes. A slot is a channel after the song's own, holding one take from sample 'from' on.
+			// A mask silences one of the song's own channels between two samples, with a short fade, where a take plays instead.
+			this.slots = {};
+			this.masks = {};
+
 			let remoteMethods = {
+				slot: (channel, from, data) => {
+					if (data) this.slots[channel] = {from, data}; else delete this.slots[channel];
+				},
+				mask: (channel, from, to) => {
+					if (to > from) this.masks[channel] = [from, to]; else delete this.masks[channel];
+				},
 				configure: config => {
 					Object.assign(this.config, config);
 					this.configure();
@@ -129,6 +140,7 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 					if (typeof toSeconds !== 'number') {
 						let buffers = this.audioBuffers.flat(1).map(b => b.buffer);
 						this.audioBuffers = [];
+						this.slots = {};
 						this.audioBuffersStart = this.audioBuffersEnd = 0;
 						return {
 							value: {start: 0, end: 0},
@@ -315,7 +327,8 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 					let count = Math.min(audioBuffer[0].length - startIndex, inputSamplesEnd - inputSamples);
 					if (count > 0) {
 						buffers.forEach((buffer, c) => {
-							let channelBuffer = audioBuffer[c%audioBuffer.length];
+							let channelBuffer = audioBuffer[c];
+							if (!channelBuffer) return; // CHANGED: a slot for a take, filled below
 							// CHANGED for the practice app: 16-bit sound is accepted as well, which halves the memory a song needs.
 							if (channelBuffer instanceof Int16Array) {
 								for (let i = 0; i < count; ++i) buffer[blockSamples + i] = channelBuffer[startIndex + i]*(1/32768);
@@ -333,6 +346,20 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 				if (blockSamples < this.bufferLength) {
 					buffers.forEach(buffer => buffer.subarray(blockSamples).fill(0));
 				}
+				// CHANGED: your own takes, and silence in the original where one plays
+				let first = inputSamplesEnd - this.bufferLength, songChannels = this.audioBuffers[0]?.length || 0, fade = 441;
+				buffers.forEach((buffer, c) => {
+					if (c >= songChannels) {
+						buffer.fill(0);
+						let slot = this.slots[c];
+						if (!slot) return;
+						let shift = first - slot.from;
+						for (let i = Math.max(0, -shift), n = Math.min(buffer.length, slot.data.length - shift); i < n; ++i) buffer[i] = slot.data[shift + i]*(1/32768);
+					} else if (this.masks[c]) {
+						let [a, b] = this.masks[c];
+						for (let i = Math.max(0, a - first), n = Math.min(buffer.length, b - first); i < n; ++i) buffer[i] *= Math.max(0, 1 - Math.min(first + i - a, b - first - i)/fade);
+					}
+				});
 
 				// constantly seeking, so we don't have to worry about the input buffers needing to be a rate-dependent size
 				wasmModule._seek(this.bufferLength, currentMapSegment.rate);
