@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='3', $=id=>document.getElementById(id);
+const VERSION='4', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1'};
@@ -18,7 +18,7 @@ async function drawSongs(){
       el('span',{className:'soft',textContent:[s.artist,keyName(m.key??s.key,s.minor),Math.round(m.bpm??s.bpm)+' bpm',n?n+(n>1?' loops':' loop'):''].filter(Boolean).join(' · ')}));
     const row=el('div',{className:'row'},open);
     if(editing&&s!==EXAMPLE) row.append(el('button',{className:'out',textContent:'Remove',onclick:async()=>{if(confirm(`Remove “${s.title}” from this phone? Its loops go too. The Mini keeps the song.`)){await removeSong(s.id);drawSongs()}}}));
-    return row}));
+    return row}),...(q?[]:far.map(farRow)));
   $('edit').hidden=!all.length; $('edit').textContent=editing?'Done':'Edit'; $('removeall').hidden=!editing||!all.length||!!q;
   if(!rows.length) $('list').append(el('p',{className:'soft',textContent:'No song of that name.'}));
 }
@@ -58,7 +58,7 @@ async function openSong(s,at,andPlay){
 }
 let parts=[], keepLoop=null, saving=0;
 function keep(){if(!song||song===EXAMPLE)return;clearTimeout(saving);const s=song;s.my=my;saving=setTimeout(()=>saveSong(s).catch(e=>log('not saved: '+e.message)),400)}
-$('back').onclick=async()=>{my.pos=pos;keep();turn++;from=null;$('player').hidden=true;$('songs').hidden=false;busy=false;stopSound();drawSongs()};
+$('back').onclick=async()=>{my.pos=pos;keep();turn++;from=null;$('player').hidden=true;$('songs').hidden=false;busy=false;stopSound();drawSongs();lookAtMini()};
 
 /* ---- playing ---- */
 let going=false, restarts=0;
@@ -209,4 +209,3 @@ function draw(){
 }
 addEventListener('keydown',e=>{if(e.code==='Space'&&!e.target.matches('input,select,button,summary')&&!$('player').hidden){e.preventDefault();$('play').onclick()}});
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>log('kept on the phone')).catch(e=>log('keeping offline failed: '+e.message));
-drawSongs();

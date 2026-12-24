@@ -19,6 +19,7 @@ svg path{fill:none;stroke:currentColor;stroke-width:2.300;stroke-linecap:round;s
 .row>button:first-child{flex:1;min-width:0;min-height:64px;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:2px}
 .row b{font-size:18px;font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .out{min-width:44px;min-height:44px;color:#ff9d8a;font-size:15px}
+.row .what{flex:1;min-width:0;min-height:64px;display:flex;flex-direction:column;justify-content:center;gap:2px;opacity:.6}.row .get{color:var(--go);font-weight:500}#songs{gap:10px}#mini,#report{min-height:36px}
 .big{min-height:52px;border-radius:14px;font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
 .go{background:var(--go);color:var(--ongo)}.big input{position:absolute;inset:0;opacity:0;font-size:100px}
 .bar{display:flex;align-items:center;padding:0 12px;height:48px}.bar .link{width:92px}.bar h1{flex:1;min-width:0;font-size:18px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar #time{width:92px;text-align:right}
