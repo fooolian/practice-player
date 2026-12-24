@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='9', $=id=>document.getElementById(id);
+const VERSION='10', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c'};
@@ -206,14 +206,17 @@ function drawLoops(){
 const home=n=>song?.pans?.[n]||0; // where the original has this part, for songs made from learning tracks (their voices are stored in the middle)
 const mix=n=>my.mix[n]??={vol:0,pan:home(n),off:false};
 let plain=false; // true while hearing the original
-let behind=+(localStorage.getItem('behind')||0); // while one part is solo: how far down the others sit, in dB (0: silent). The same for every song.
+// While one part is solo: how far down the others sit, in dB (0: silent). Low and Mid can each be set by hand. The same for every song.
+const LEVELS={low:-18,mid:-10}, levels={...LEVELS}; for(const k in levels){const v=+localStorage.getItem('level-'+k); if(v<=-3&&v>=-30) levels[k]=v}
+let rest=localStorage.getItem('behind')||'silent'; rest={'0':'silent','-18':'low','-10':'mid'}[rest]||rest; // versions 8 and 9 kept the number
+let behind=levels[rest]||0;
 // Solo n: only n. While something is solo, the names on the left add parts to it or take them away (my.also); the on/off you had before waits underneath, and comes back when you press the lit Solo.
 const heard=n=>my.solo===n||(my.also||[]).includes(n);
 function join(n){const l=[my.solo,...(my.also||[])];const now=l.includes(n)?l.filter(x=>x!==n):[...l,n];my.solo=now[0]||null;my.also=now.slice(1)}
 function mixNow(){lanes.forEach(({g,pan},i)=>{const m=mix(parts[i]),alone=heard(parts[i]),on=plain||(my.solo?alone||behind&&!m.off:!m.off),v=plain?1:m.vol<=-40?0:10**((m.vol+(my.solo&&!alone?behind:0))/20);g.gain.setTargetAtTime(on?v:0,ctx.currentTime,.015);pan.pan.setTargetAtTime((plain?home(parts[i]):m.pan)/100,ctx.currentTime,.015)})}
 function mixed(redraw=true){mixNow();keep();if(redraw)drawParts()}
 function drawParts(){
-  document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); document.querySelectorAll('[data-behind]').forEach(b=>press(b,+b.dataset.behind===behind));
+  document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); document.querySelectorAll('[data-behind]').forEach(b=>press(b,b.dataset.behind===rest)); drawLevel();
   const pan=mode==='pan', reads=m=>pan?(m.pan?(m.pan<0?'L ':'R ')+Math.abs(m.pan):'Mid'):m.vol<=-40?'Off':sign(m.vol)+' dB';
   $('parts').replaceChildren(...parts.map(n=>{
     const m=mix(n),low=!plain&&my.solo&&!heard(n)&&behind&&!m.off,on=plain||(my.solo?heard(n)||low:!m.off),read=el('button',{className:'read num',textContent:reads(m),ariaLabel:`Put ${n} back`,onclick:()=>{plain=false;m[mode]=pan?home(n):0;mixed()}});
@@ -223,7 +226,9 @@ function drawParts(){
     const d=el('div',{className:'part'+(on?low?' low':'':' off')},name,slide,read,solo); d.style.setProperty('--c',HUES[n]||'#a9afb9'); return d}));
 }
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;drawParts()});
-document.querySelectorAll('[data-behind]').forEach(b=>b.onclick=()=>{plain=false;behind=+b.dataset.behind;localStorage.setItem('behind',behind);mixed()});
+document.querySelectorAll('[data-behind]').forEach(b=>b.onclick=()=>{plain=false;rest=b.dataset.behind;behind=levels[rest]||0;localStorage.setItem('behind',rest);mixed()});
+function drawLevel(){$('level').hidden=!behind;if(!behind)return;const name=rest==='low'?'Low':'Mid';$('levelname').textContent=`How loud ${name} is`;$('levelset').value=behind;$('levelis').textContent=sign(behind)+' dB'}
+$('levelset').oninput=()=>{plain=false;press($('original'),false);behind=levels[rest]=+$('levelset').value;localStorage.setItem('level-'+rest,behind);drawLevel();mixed(false)};
 $('original').onclick=()=>{plain=!plain;mixNow();drawParts()};
 $('allback').onclick=()=>{plain=false;my.mix={};my.solo=null;my.also=[];mixed()};
 
