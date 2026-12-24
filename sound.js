@@ -17,7 +17,7 @@ function startSound(){
   lastUse=Date.now(); return c;
 }
 async function stopSound(){
-  const c=ctx,n=node; ctx=node=clock=null; lanes=[]; slots=[]; playing=false; if(!c) return; c.onstatechange=null;
+  const c=ctx,n=node; ctx=node=clock=ran=null; lanes=[]; slots=[]; playing=false; if(!c) return; c.onstatechange=null;
   if(n&&c.state==='running') await soon(n.dropBuffers(),800); // hands back the song's memory: the engine itself never lets go
   n?.disconnect(); await soon(c.close(),1500);
 }
@@ -53,13 +53,13 @@ async function play(){
   await change({active:true,input:pos}); playing=true; ran={wall:Date.now(),ctx:c.currentTime}; seen={t:-1,at:Date.now()};
   log(`play at ${pos.toFixed(1)}s, ${settings.speed}%, pitch ${settings.semis}${settings.loop?', looping':''}`); return true;
 }
-async function pause(){follow();checkRun();playing=false;lastUse=Date.now();await change({active:false});log('paused at '+pos.toFixed(1)+'s')}
+async function pause(){follow();checkRun();playing=false;ran=null;lastUse=Date.now();await change({active:false});log('paused at '+pos.toFixed(1)+'s')}
 async function jump(p){pos=Math.max(0,Math.min(length-.05,p));await change({active:playing,input:pos})}
 /* Starts the song at p so that it's heard at 'when' on the engine's clock: for recording, where the exact moment matters.
    Live, the engine is on time by its own clock (measured at several speeds: player-tests/record.mjs); only running flat out, in stretch.js, is it 60 ms late. */
 async function playAt(p,when){pos=p;await change({active:true,input:p,output:when});playing=true;ran={wall:Date.now(),ctx:ctx.currentTime};seen={t:-1,at:Date.now()}}
 /* The sound's clock falls behind the real one if the phone can't keep up. */
-function checkRun(){if(!ran||!ctx)return;const w=(Date.now()-ran.wall)/1000,late=w-(ctx.currentTime-ran.ctx);if(w>3)log(`played ${w.toFixed(0)}s, fell behind by ${late.toFixed(2)}s`);ran={wall:Date.now(),ctx:ctx.currentTime}}
+function checkRun(){if(!ran||!ctx||!playing)return;const w=(Date.now()-ran.wall)/1000,late=w-(ctx.currentTime-ran.ctx);if(w>3)log(`played ${w.toFixed(0)}s, fell behind by ${late.toFixed(2)}s`);ran={wall:Date.now(),ctx:ctx.currentTime}}
 setInterval(()=>{if(ctx&&!playing&&!micOn&&ctx.state==='running'&&node&&Date.now()-lastUse>60000)ctx.suspend().catch(()=>{})},5000); // rest when idle; not at once, or the lock screen's play button goes
 let seen={t:-1,at:0};
 const stalled=()=>{if(!playing||!ctx||document.hidden){seen.at=Date.now();return false}if(ctx.currentTime!==seen.t){seen={t:ctx.currentTime,at:Date.now()};return false}return Date.now()-seen.at>2000};
