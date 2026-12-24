@@ -78,4 +78,4 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--soft);font-s
 .names{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}.names .chip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px}#recagain span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recagain{min-width:0}
 .pair{display:flex;gap:8px;flex:none}.notes .btn{padding:0;min-height:52px}.notes .btn[aria-pressed=true]{background:var(--tint);border-color:var(--go);color:var(--ink)}.btn.sounding{box-shadow:0 0 0 2px var(--go)}.recpane .notes small{font-size:11px;line-height:1}
 .name{touch-action:manipulation;-webkit-user-select:none;user-select:none}#parts>.binned{flex:none;margin-top:6px}
-.segs+.notes{margin-top:8px}
+.seg+.notes{margin-top:8px}

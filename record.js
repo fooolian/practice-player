@@ -7,7 +7,7 @@ let live=null, rview='ready', review=null, recPart=null, recName=null, recRange=
 const nap=ms=>new Promise(r=>setTimeout(r,ms)), NEW='New part', dB=v=>10**(v/20);
 const pref=(k,first)=>{try{return {...first,...JSON.parse(localStorage.getItem(k)||'{}')}}catch(e){return {...first}}}, remember=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const click=pref('click',{when:'count',bars:1,accent:true,sound:'Wood',vol:-6}), guide={on:false,vol:pref('guide',{vol:0}).vol}; // guide: the original of the part you're recording. Off each time.
-const pipe=pref('note',{when:'off',many:false,oct:4,sound:'Organ',vol:-10}); // the note to sing from: off, count (during the count-in) or all (all the way through)
+const pipe=pref('note',{when:'off',many:false,oct:4,sound:'Sax',vol:-10}); // the note to sing from: off, count (during the count-in) or all (all the way through)
 let late=pref('late',{ms:null}); // how late a take lands with these headphones, in ms
 const lateMs=()=>late.ms??80; // 80: measured with ordinary wired headphones on an iPhone
 const lateWords=()=>late.ms==null?'headphones not measured, 80 ms assumed':`headphones ${late.ms} ms late (${JSON.stringify(late.rounds)})`;
@@ -161,9 +161,17 @@ const hushClick=()=>{for(const s of ticking.splice(0))try{s.stop()}catch(e){} hu
 const keyNote=()=>{const k=my.key??song.key;return Number.isNaN(k)||k==null?null:((k+settings.semis)%12+12)%12}, notesNow=()=>my.notes?.length?my.notes:[my.note??keyNote()??0], sameNotes=(a,b)=>a.length===b.length&&a.every(n=>b.includes(n)); // my.note: one note, chosen before version 19
 let sounding=null, heardNote=0;
 /* How strong each overtone is. Small open headphones hardly play anything under 200 Hz, so low notes are carried by their overtones: the ear fills in the note itself. */
-const VOICES={Organ:[1,.7,.5,.4,0,.3,0,.25],Soft:[1,.3,.12,.05],'Pitch pipe':[1,.8,.9,.6,.7,.45,.5,.35,.3,.25,.2,.15],Piano:[1,.6,.4,.3,.2,.16,.1,.08,.06,.04]}, DEEP=[1,.95,.9,.8,.7,.62,.55,.48,.42,.36,.3,.25,.2,.17,.14,.12];
+/* Sax: a warm buzz low down, nearly pure high up. Low notes go through a fixed "body": even up to 550 Hz, then two smaller bumps near 1,000 and 2,000 Hz, which are the buzz, and little above.
+   BODY is [Hz, dB]. High notes have set overtones instead (PURE, dB), and the two are blended in between. Below F#2 the body moves down with the note, or it would turn thin and bright. Drawn by hand from measuring a tuner app's sax; no sound of its is used. */
+const BODY=[[30,-5],[150,-3],[300,0],[480,0],[560,-5],[720,-18],[860,-15],[980,-11],[1100,-15],[1300,-27],[1600,-21],[2000,-19],[2500,-20],[3100,-34],[4500,-40],[9000,-60]], PURE=[0,-16,-20,-41,-51,-56,-66];
+function saxTone(f,n){
+  const mix=Math.max(0,Math.min(1,Math.log2(f/230)/.65)), body=h=>{let i=1;while(i<BODY.length-1&&BODY[i][0]<h)i++;const [a,x]=BODY[i-1],[b,y]=BODY[i];return x+(y-x)*Math.max(0,Math.min(1,Math.log(h/a)/Math.log(b/a)))};
+  return Array.from({length:n},(_,i)=>dB(body((i+1)*Math.max(f,92))*(1-mix)+(PURE[i]??-80)*mix));
+}
+const VOICES={Sax:null,Organ:[1,.7,.5,.4,0,.3,0,.25],Soft:[1,.3,.12,.05],'Pitch pipe':[1,.8,.9,.6,.7,.45,.5,.35,.3,.25,.2,.15],Piano:[1,.6,.4,.3,.2,.16,.1,.08,.06,.04]}, DEEP=[1,.95,.9,.8,.7,.62,.55,.48,.42,.36,.3,.25,.2,.17,.14,.12];
 const hertz=n=>440*2**((n-9)/12+pipe.oct-4);
 function overtones(f){
+  if(pipe.sound==='Sax'){const a=saxTone(f,Math.max(1,Math.min(64,Math.floor(9000/f)))),s=Math.sqrt(a.reduce((t,x,i)=>t+(x*Math.min(1,((i+1)*f/300)**2))**2,0));return new Float32Array([0,...a.map(x=>x*Math.min(3,1.1/s))])}
   const v=VOICES[pipe.sound]||VOICES.Organ, low=Math.max(0,Math.min(1,Math.log2(260/f)/2)), n=Math.max(1,Math.min(low?16:v.length,Math.floor(9000/f))), a=[0]; let s=0;
   for(let k=1;k<=n;k++){const x=(v[k-1]||0)*(1-low*.7)+DEEP[k-1]*low*(pipe.sound==='Soft'?.45*.8**(k-1)+.1:.8);a.push(x);s+=(x*Math.min(1,(k*f/300)**2))**2} // as loud as it's likely to be heard, not as it's measured
   return new Float32Array(a.map(x=>x*Math.min(3,1.1/Math.sqrt(s))));
@@ -171,7 +179,7 @@ function overtones(f){
 const noteLoud=n=>(pipe.vol<=-40?0:dB(pipe.vol))*.3/Math.sqrt(n); // a chord is about as loud as one note
 function noteOn(notes,from,to){
   hushNote(); const g=ctx.createGain(), env=ctx.createGain(), v=noteLoud(notes.length), os=notes.map(n=>{const o=ctx.createOscillator(),a=overtones(hertz(n));o.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(a.length),a,{disableNormalization:true}));o.frequency.value=hertz(n);return o}), me=sounding={os,g,notes};
-  g.gain.setValueAtTime(0,from); g.gain.linearRampToValueAtTime(v,from+(pipe.sound==='Piano'?.006:.03)); if(to){g.gain.setValueAtTime(v,Math.max(from+.03,to-.12));g.gain.linearRampToValueAtTime(0,to)}
+  g.gain.setValueAtTime(0,from); g.gain.linearRampToValueAtTime(v,from+({Piano:.006,Sax:.07}[pipe.sound]||.03)); if(to){g.gain.setValueAtTime(v,Math.max(from+.03,to-.12));g.gain.linearRampToValueAtTime(0,to)}
   if(pipe.sound==='Piano') for(let t=from,z=to||from+900;t<z;t+=3){env.gain.setValueAtTime(1,t);env.gain.setTargetAtTime(.12,t+.01,.9);if(t+3<z)env.gain.setTargetAtTime(0,t+2.95,.012)} // struck again every three seconds
   env.connect(g).connect(outlet); for(const o of os){o.connect(env);o.start(from);if(to)o.stop(to+.02)} os[0].onended=()=>{g.disconnect();if(sounding===me){sounding=null;showNote()}}; showNote();
 }
@@ -191,7 +199,7 @@ function drawNote(){
   const set=(k,v)=>{pipe[k]=v;remember('note',pipe);drawNote()}, key=keyNote(), choose=a=>{delete my.note;my.notes=a.length===1&&a[0]===key?undefined:[...a].sort((x,y)=>x-y);keep()}, again=()=>{if(ctx?.state==='running')noteOn(notesNow(),ctx.currentTime+.02,ctx.currentTime+3)}, octave=d=>el('button',{className:'btn',textContent:d<0?'Lower':'Higher',disabled:pipe.oct+d<1||pipe.oct+d>7,onclick:()=>{set('oct',pipe.oct+d);again()}});
   const grid=el('div',{className:'six notes'},...KEYS.map((k,n)=>{const b=noteButton(n,{onclick:()=>{const now=notesNow(),to=!pipe.many?[n]:!now.includes(n)?[...now,n]:now.length>1?now.filter(x=>x!==n):now;choose(to);giveNotes(notesNow());drawNote()}},k,...(n===key?[el('small',{textContent:'key'})]:[]));press(b,notesNow().includes(n));return b}));
   $('noterows').replaceChildren(field(pipe.many?'Tap notes to add them or take them away. They sound together.':'Tap one to hear it. The last one you tap is the one it gives.',el('div',{},segs('How many notes',[[false,'One note'],[true,'Several']],!!pipe.many,v=>{if(!v&&notesNow().length>1){choose([notesNow()[0]]);hushNote()}set('many',v)}),grid)),field('Give it by itself',segs('When the note plays',[['off','Off'],['count','Count-in'],['all','All the way']],pipe.when,v=>set('when',v))),
-    field('Octave',el('div',{className:'nudger'},octave(-1),el('span',{className:'num',textContent:`C${pipe.oct} to B${pipe.oct}`+({2:', bass',3:', low',4:', middle'}[pipe.oct]||'')}),octave(1))), field('Sound',segs('Note sound',Object.keys(VOICES).map(k=>[k,k]),pipe.sound,v=>{set('sound',v);again()})),field('Volume',fader('Note volume',-40,6,-10,()=>pipe.vol,v=>{pipe.vol=v;remember('note',pipe);if(sounding)sounding.g.gain.setTargetAtTime(noteLoud(sounding.notes.length),ctx.currentTime,.02)})),
+    field('Octave',el('div',{className:'nudger'},octave(-1),el('span',{className:'num',textContent:`C${pipe.oct} to B${pipe.oct}`+({2:', bass',3:', low',4:', middle'}[pipe.oct]||'')}),octave(1))), field('Sound',segs('Note sound',Object.keys(VOICES).map(k=>[k,k==='Pitch pipe'?'Pipe':k]),pipe.sound,v=>{set('sound',v);again()})),field('Volume',fader('Note volume',-40,6,-10,()=>pipe.vol,v=>{pipe.vol=v;remember('note',pipe);if(sounding)sounding.g.gain.setTargetAtTime(noteLoud(sounding.notes.length),ctx.currentTime,.02)})),
     el('span',{className:'soft',textContent:'It never goes into your take. All the way through, a little may leak from open headphones.'}));
 }
 
