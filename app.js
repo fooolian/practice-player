@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='12', $=id=>document.getElementById(id);
+const VERSION='13', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -180,11 +180,23 @@ function join(i){if(!i||!confirm(`Join “${called(i)}” onto “${called(i-1)}
 function drawSections(){
   const on=picked();
   $('loops').replaceChildren(...secs().map((s,i)=>{
-    const b=el('button',{onclick:()=>on===i?$('loopoff').onclick():loopSection(i)},el('b',{textContent:called(i)}),el('span',{className:'soft num',textContent:mmss(s.a)+'–'+mmss(ends(i))})); press(b,on===i);
-    return el('div',{className:'row sec'+(on===i?' on':'')},b,el('button',{className:'more pen',textContent:'Rename',ariaLabel:'Rename '+called(i),onclick:()=>rename(i)}))}),
+    const b=el('button',{className:'run',ariaLabel:`${called(i)}, ${mmss(s.a)} to ${mmss(ends(i))}. Go there`,onclick:e=>{if(!e.detail)land(s.a)}},el('b',{textContent:called(i)}),el('span',{className:'soft num',textContent:mmss(s.a)+'–'+mmss(ends(i))})); b.dataset.i=i;
+    const loop=el('button',{className:'more loop',textContent:'Loop',ariaLabel:'Loop '+called(i),onclick:()=>on===i?$('loopoff').onclick():loopSection(i)}); press(loop,on===i);
+    return el('div',{className:'row sec'+(on===i?' on':'')},b,loop,pen(i))}),
     el('div',{className:'two'},el('button',{className:'btn',textContent:'Split here',onclick:splitHere}),el('button',{className:'btn',textContent:'Join to the one before',disabled:on<1,onclick:()=>join(on)})),
     ...(my.sections&&song.sections?.length?[el('button',{className:'link quiet mid',textContent:'Put back the Mini’s guess',onclick:()=>{if(confirm('Put back the Mini’s guess? Your names and changes to these sections go.')){delete my.sections;settings.loop=null;change({active:playing,input:pos});keep();draw()}}})]:[]));
 }
+function pen(i){const b=el('button',{className:'more',ariaLabel:'Rename '+called(i),onclick:()=>rename(i)});b.innerHTML='<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l.8-3.500L13.500 3.800l2.700 2.700L7.500 15.200z"/></svg>';return b}
+/* Tap or slide along a section to move within it; the sound moves on letting go. Sliding up or down still scrolls the list.
+   Listens on the list, not the rows, because the rows are made afresh whenever something changes. */
+(()=>{
+  const box=$('loops'); let on=null;
+  const at=x=>{const s=secs()[on.i],r=on.r,f=x-r.left<14?0:Math.min(1,(x-r.left)/r.width);return Math.max(0,Math.min(length-.05,ends(on.i)-.05,s.a+f*(ends(on.i)-s.a)))};
+  const done=ok=>e=>{if(!on||e.pointerId!==on.id)return;const p=at(e.clientX);on=null;hand=null;if(ok)land(p);else{wave();progress()}};
+  box.addEventListener('pointerdown',e=>{const b=e.target.closest('.run');if(!b||on||busy||!length||(e.pointerType==='mouse'&&e.button))return;on={id:e.pointerId,i:+b.dataset.i,r:b.getBoundingClientRect(),x:e.clientX};box.setPointerCapture(e.pointerId)});
+  box.addEventListener('pointermove',e=>{if(!on||e.pointerId!==on.id||hand===null&&Math.abs(e.clientX-on.x)<6)return;hand=at(e.clientX);wave();progress()});
+  box.addEventListener('pointerup',done(true)); box.addEventListener('pointercancel',done(false));
+})();
 /* Shows how far through each section you are. */
 function progress(){if(list!=='sections'||tab!=='song')return;const p=shown(),h=here();document.querySelectorAll('.sec').forEach((r,i)=>{if(i<secs().length)r.style.setProperty('--p',i===h?Math.max(0,Math.min(100,(p-secs()[i].a)/(ends(i)-secs()[i].a)*100)).toFixed(1)+'%':'0%')})}
 document.querySelectorAll('[data-list]').forEach(b=>b.onclick=()=>{list=b.dataset.list;if(list==='sections')from=null;draw();$('loops').scrollTop=0});
@@ -223,7 +235,7 @@ function drawParts(){
   $('parts').replaceChildren(...parts.map(n=>{
     const m=mix(n),low=!plain&&my.solo&&!heard(n)&&behind&&!m.off,on=plain||(my.solo?heard(n)||low:!m.off),read=el('button',{className:'read num',textContent:reads(m),ariaLabel:`Put ${n} back`,onclick:()=>{plain=false;m[mode]=pan?home(n):0;mixed()}});
     const name=el('button',{className:'name',onclick:()=>{plain=false;if(my.solo)join(n);else m.off=!m.off;mixed()}},el('i'),n); press(name,on);
-    const slide=el('input',{type:'range',min:pan?-100:-40,max:pan?100:6,step:1,ariaLabel:n+(pan?' left and right':' volume')}); slide.value=m[mode]; slide.oninput=()=>{plain=false;press($('original'),false);m[mode]=+slide.value;read.textContent=reads(m);mixed(false)};
+    const slide=el('input',{type:'range',min:pan?-100:-40,max:pan?100:6,step:1,ariaLabel:n+(pan?' left and right':' volume')}); slide.value=m[mode]; slide.home=pan?home(n):0; slide.oninput=()=>{plain=false;press($('original'),false);m[mode]=+slide.value;read.textContent=reads(m);mixed(false)};
     const solo=el('button',{className:'solo',textContent:'Solo',onclick:()=>{plain=false;my.solo=my.solo===n?null:n;my.also=[];mixed()}}); press(solo,my.solo===n);
     const d=el('div',{className:'part'+(on?low?' low':'':' off')+(when?' when':'')},name,...(when?strip(n):[slide,read]),solo); d.style.setProperty('--c',HUES[n]||'#a9afb9'); return d}));
   if(when){document.querySelectorAll('.strip canvas').forEach((c,i)=>drawStrip(c,parts[i]));heads()}
@@ -279,6 +291,12 @@ $('bpm').onchange=()=>{const v=+$('bpm').value;if(v>0)setSpeed(v/bpm()*100);$('b
 $('climb').onchange=()=>{my.climb=$('climb').checked;keep()};
 $('half').onclick=()=>{my.bpm=bpm()/2;keep();drawSpeed()}; $('twice').onclick=()=>{my.bpm=bpm()*2;keep();drawSpeed()};
 $('songkey').append(...KEYS.map((k,i)=>el('option',{value:i,textContent:k}))); $('songkey').onchange=()=>{my.key=+$('songkey').value;keep();drawSpeed()};
+
+/* Two quick taps on a slider put it back to where it starts. The phone moves the slider to the tap first, so wait for that to finish. */
+$('speed').home=100; for(const k in LEVELS)$('set'+k).home=LEVELS[k];
+let tapped={t:0};
+addEventListener('pointerdown',e=>{const s=e.target;if(s.home===undefined)return;const twice=tapped.s===s&&e.timeStamp-tapped.t<400&&Math.hypot(e.clientX-tapped.x,e.clientY-tapped.y)<30;tapped=twice?{t:0}:{s,t:e.timeStamp,x:e.clientX,y:e.clientY};
+  if(twice){const end=()=>{removeEventListener('pointerup',end);removeEventListener('pointercancel',end);setTimeout(()=>{s.value=s.home;s.oninput();s.blur()},60)};addEventListener('pointerup',end);addEventListener('pointercancel',end)}},true);
 
 /* ---- drawing it all ---- */
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;draw()});
