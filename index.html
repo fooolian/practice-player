@@ -28,8 +28,8 @@
 <main id="player" class="screen" hidden>
   <div class="bar">
     <button id="back" class="link"><svg width="10" height="18" viewBox="0 0 10 18" aria-hidden="true"><path d="M8.5 1.5L1.500 9l7 7.500"/></svg>Songs</button>
-    <h1 id="title"></h1>
-    <span id="time" class="num soft"></span>
+    <div class="what"><h1 id="title"></h1><span id="time" class="num soft"></span></div>
+    <button id="more" class="link" aria-label="Save, send and settings"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M5 13h.01M13 13h.01M21 13h.01"/></svg></button>
   </div>
   <p id="msg" role="status" hidden></p>
 
@@ -46,11 +46,10 @@
   </section>
 
   <section id="tab-parts" class="grow pane" hidden>
-    <div class="seg"><button data-mode="vol">Volume</button><button data-mode="pan">Left and right</button></div>
+    <div class="seg"><button data-mode="vol">Volume</button><button data-mode="pan">Left and right</button><button data-mode="when">When</button></div>
     <div id="parts" class="grow"></div>
-    <div class="behind"><span class="soft">When you solo, the rest</span><div class="seg"><button data-behind="silent">Silent</button><button data-behind="low">Low</button><button data-behind="mid">Mid</button></div></div>
-    <label class="behind" id="level"><span class="soft" id="levelname"></span><input id="levelset" type="range" min="-30" max="-3" step="1"><output class="read num" id="levelis"></output></label>
-    <div class="two"><button id="original" class="btn">Hear the original</button><button id="allback" class="btn">Put all back</button></div>
+    <div class="behind" id="behind" hidden><span class="soft">The rest</span><div class="seg"><button data-behind="silent">Silent</button><button data-behind="low">Low</button><button data-behind="mid">Mid</button></div></div>
+    <div class="two" id="calm"><button id="original" class="btn">Hear the original</button><button id="allback" class="btn">Put all back</button></div>
   </section>
 
   <section id="tab-lyrics" class="grow pane" hidden>
@@ -63,14 +62,12 @@
   </section>
 
   <footer>
-    <div class="two">
-      <button class="pill opens"><b id="speedText" class="num"></b><span id="bpmText" class="soft num"></span></button>
-      <button class="pill opens"><b id="keyText"></b><span id="semiText" class="soft num"></span></button>
-    </div>
     <div class="transport">
+      <button class="pill opens"><b id="speedText" class="num"></b><span id="bpmText" class="soft num"></span></button>
       <button id="earlier" aria-label="Back a little"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M14 7l-8 8 8 8M24 7l-8 8 8 8"/></svg></button>
       <button id="play" aria-label="Play"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path id="playshape"/></svg></button>
       <button id="again" aria-label="Back to the start of the loop, or of the section"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M7 7v16M23 7l-10 8 10 8z"/></svg></button>
+      <button class="pill opens"><b id="keyText"></b><span id="semiText" class="soft num"></span></button>
     </div>
     <div class="seg flat"><button data-tab="song">Song</button><button data-tab="parts">Parts</button><button data-tab="lyrics">Lyrics</button></div>
   </footer>
@@ -92,6 +89,20 @@
   </div>
 </div>
 
+<div id="moresheet" class="over" hidden>
+  <button id="moreshade" class="shade" aria-label="Close"></button>
+  <div class="card" role="dialog" aria-label="Save, send and settings">
+    <div class="head small"><h2>Save or send</h2><button id="moredone" class="link">Done</button></div>
+    <p id="outnote" class="soft" role="status"></p>
+    <button id="outgo" class="big go" hidden></button>
+    <div id="outs"></div>
+    <div class="head small rule"><h2>When you solo a part</h2></div>
+    <p class="soft">How loud the rest are on Low and Mid. The same for every song.</p>
+    <label class="behind"><span>Low</span><input id="setlow" type="range" min="-30" max="-3" step="1"><output class="read num" id="islow"></output></label>
+    <label class="behind"><span>Mid</span><input id="setmid" type="range" min="-30" max="-3" step="1"><output class="read num" id="ismid"></output></label>
+  </div>
+</div>
+
 <div id="wordsheet" class="screen" role="dialog" aria-label="The words" hidden>
   <div class="head small"><button id="wordcancel" class="link">Cancel</button><h2>Words</h2><button id="wordsave" class="link">Save</button></div>
   <textarea id="wordtext" class="grow" aria-label="The words, one line each" placeholder="Paste or type the words, one line each"></textarea>
@@ -105,6 +116,7 @@
 <script src="sound.js"></script>
 <script src="app.js"></script>
 <script src="lyrics.js"></script>
+<script src="export.js"></script>
 <script src="mini.js"></script>
 </body>
 </html>

@@ -1,0 +1,48 @@
+'use strict';
+/* Saving or sending: the song as you hear it, the original, or one part, as a WAV file through the phone's own Share sheet.
+   Worked out 20 seconds at a time from the stored song, so memory never jumps. Always at the song's own speed and key.
+   Two taps, because a phone only opens its Share sheet straight from a tap, and making the file takes a moment. */
+let made=null, making=0;
+const PARTS_NOTE='WAV files, at the song’s own speed and key.';
+/* gives(name): how loud and where each part should be, or null to leave it out */
+async function makeWav(s,gives,progress,whole){
+  const blob=await get('files',s.id); if(!blob) throw new Error('its sound isn’t on this phone');
+  const {details:d,start}=await readDetails(blob),dec=new OfflineAudioContext(2,1,RATE),use=d.parts.map(p=>({p,g:gives(p.name)})).filter(x=>x.g&&x.g.vol>0),count=d.parts[0].pieces.length;
+  if(!use.length) throw new Error('every part is off');
+  const pass=async(gain,share,from)=>{let peak=0;const out=[];
+    for(let k=0;k<count;k++){const n=Math.min(d.piece,d.samples-k*d.piece),L=new Float32Array(n),R=new Float32Array(n);
+      for(const {p,g} of use){const [a,z]=p.pieces[k],b=await dec.decodeAudioData(await blob.slice(start+a,start+a+z).arrayBuffer()),l=b.getChannelData(0),r=b.getChannelData(Math.min(1,b.numberOfChannels-1)),x=g.pan||0,t=(x<=0?x+1:x)*Math.PI/2,c=Math.cos(t),q=Math.sin(t),v=g.vol*gain,m=Math.min(n,b.length);
+        // the same sums the phone's own left-and-right control does
+        for(let i=0;i<m;i++){const u=l[i]*v,w=r[i]*v;if(x<=0){L[i]+=x?u+w*c:u;R[i]+=x?w*q:w}else{L[i]+=u*c;R[i]+=w+u*q}}}
+      const y=new Int16Array(n*2);for(let i=0;i<n;i++){const u=L[i],w=R[i];peak=Math.max(peak,Math.abs(u),Math.abs(w));y[i*2]=Math.max(-32768,Math.min(32767,Math.round(u*32768)));y[i*2+1]=Math.max(-32768,Math.min(32767,Math.round(w*32768)))}
+      out.push(y);progress(from+(k+1)/count*share)}
+    return {out,peak}};
+  // Parts all share one level, so they still add up to the song. A mix that would be too loud for the file is made again, a little quieter.
+  const gain=whole?d.gain:Math.min(1,d.gain); let {out,peak}=await pass(gain,1,0); if(whole&&peak>1) ({out}=await pass(gain*.99/peak,1,0));
+  const bytes=d.samples*4,h=new DataView(new ArrayBuffer(44)),w=(o,t)=>[...t].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');h.setUint32(4,36+bytes,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,2,true);h.setUint32(24,RATE,true);h.setUint32(28,RATE*4,true);h.setUint16(32,4,true);h.setUint16(34,16,true);w(36,'data');h.setUint32(40,bytes,true);
+  return new Blob([h,...out],{type:'audio/wav'});
+}
+async function prepareOut(label,gives,whole){
+  const mine=++making,s=song; made=null; $('outgo').hidden=true; $('outnote').textContent=`Making “${label}”…`;
+  try{const b=await makeWav(s,gives,p=>{if(mine===making)$('outnote').textContent=`Making “${label}”… ${Math.min(100,Math.round(p*100))}%`},whole); if(mine!==making) return;
+    made=new File([b],`${s.title} - ${label}.wav`.replace(/[\/:\\]/g,'-'),{type:'audio/wav'});
+    $('outnote').textContent=`“${label}” is ready: ${Math.round(b.size/1e6)} MB.`; $('outgo').textContent='Save or send '+label; $('outgo').hidden=false; $('outgo').scrollIntoView({block:'nearest'}); log(`made ${label}: ${Math.round(b.size/1e6)} MB`)}
+  catch(e){if(mine!==making)return;log('making a file failed: '+e.message);$('outnote').textContent=`Couldn’t make “${label}”: ${e.message}.`}
+}
+$('outgo').onclick=async()=>{
+  if(!made) return;
+  try{if(navigator.canShare?.({files:[made]})){await navigator.share({files:[made]});log('shared '+made.name)}
+    else{const u=URL.createObjectURL(made),a=el('a',{href:u,download:made.name});a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);$('outnote').textContent='Saved to your downloads.'}}
+  catch(e){if(e.name!=='AbortError'){log('sharing failed: '+e.name+' '+e.message);$('outnote').textContent='The Share sheet didn’t open. Tap once more.'}}
+};
+function drawOuts(){
+  const row=(label,about,fn)=>el('div',{className:'row'},el('button',{onclick:fn},el('b',{textContent:label}),...(about?[el('span',{className:'soft',textContent:about})]:[])));
+  if(song===EXAMPLE||busy){$('outs').replaceChildren();$('outnote').textContent=busy?'Wait until the song has opened.':'The example tune can’t be saved. Your own songs can.';return}
+  $('outnote').textContent=PARTS_NOTE;
+  $('outs').replaceChildren(row('My mix','With your volumes, left and right, and solo',()=>{const now=Object.fromEntries(parts.map(n=>[n,level(n)]));prepareOut('My mix',n=>now[n],true)}),
+    row('Whole song','As it was',()=>{const at=Object.fromEntries(parts.map(n=>[n,home(n)/100]));prepareOut('Whole song',n=>({vol:1,pan:at[n]}),true)}),
+    ...parts.map(p=>row(p,'',()=>prepareOut(p,n=>n===p?{vol:1,pan:0}:null,false))));
+}
+$('more').onclick=()=>{$('moresheet').hidden=false;$('outgo').hidden=true;drawOuts();drawLevel();$('moredone').focus({preventScroll:true})};
+$('moredone').onclick=$('moreshade').onclick=()=>{$('moresheet').hidden=true;making++;made=null};
