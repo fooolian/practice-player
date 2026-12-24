@@ -1,5 +1,5 @@
 'use strict';
-/* Your own takes. Kept apart from the songs, in their own store, so nothing that happens to a song can touch them. They're only on this phone.
+/* Your own takes. Kept apart from the songs, in their own store, so nothing that happens to a song can touch them. The Mini gets a second copy (copies.js).
    takes: {id, song, part, n, what (how much of the song, in words), a, b (seconds in the song), speed, semis (what the song was playing at),
            late (ms: how late this phone hears itself, when it was made), measured, nudge (ms, yours; + is later), vol (dB, yours), used, binned (when), state: 'recording' until it's finished}
    pieces: [take, 0], [take, 1]...: the sound as the microphone gave it, 16-bit, two seconds each, saved while you sing, so a crash loses two seconds at most.
@@ -31,7 +31,7 @@ function joined(list){const x=new Int16Array(list.reduce((n,p)=>n+p.length,0));l
 async function findTakes(s){
   const all=(await allTakes()).filter(t=>t.song===s.id); let mended=0;
   for(const t of all){
-    if(t.binned&&Date.now()-t.binned>7*864e5){await deleteTake(t.id).catch(()=>{});t.gone=true;continue}
+    if(t.binned&&Date.now()-t.binned>7*864e5){forgotten(t.id);await deleteTake(t.id).catch(()=>{});t.gone=true;continue}
     if(t.state!=='recording') continue;
     let len=0; try{len=(await soundOf(t)).length/RATE}catch(e){if(!e.message.includes('missing')){log('a take that was cut off couldn’t be read: '+e.message);continue}}
     const secs=(len-LEAD-t.late/1000)*t.speed/100;

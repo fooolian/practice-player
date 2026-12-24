@@ -22,6 +22,7 @@
   <p id="note" class="soft" role="status"></p>
   <div class="two"><label class="big go" id="addlabel">Add songs<input id="add" type="file" multiple></label><button id="newrec" class="big plainbig"><i class="reddot"></i>New recording</button></div>
   <button id="mini" class="link quiet"></button>
+  <button id="copies" class="link quiet" hidden></button>
   <button id="report" class="link quiet">Copy a report for Claude</button>
 </main>
 
@@ -125,9 +126,19 @@
   <div class="card" role="dialog" aria-label="Click"><div class="head small"><h2>Click</h2><button id="clickdone" class="link">Done</button></div><div id="clickrows" class="recpane"></div></div>
 </div>
 
+<div id="notesheet" class="over" hidden>
+  <button class="shade" id="noteshade" aria-label="Close"></button>
+  <div class="card" role="dialog" aria-label="Note to sing from"><div class="head small"><h2>Note to sing from</h2><button id="notedone" class="link">Done</button></div><div id="noterows" class="recpane"></div></div>
+</div>
+
 <div id="takesheet" class="over" hidden>
   <button class="shade" id="takeshade" aria-label="Close"></button>
   <div class="card" role="dialog" aria-label="Takes"><div class="head small"><h2 id="taketitle"></h2><button id="takedone" class="link">Done</button></div><div id="takerows" class="recpane"></div></div>
+</div>
+
+<div id="copysheet" class="over" hidden>
+  <button class="shade" id="copyshade" aria-label="Close"></button>
+  <div class="card" role="dialog" aria-label="Takes on the Mini"><div class="head small"><h2>Takes on the Mini</h2><button id="copydone" class="link">Done</button></div><div id="copyrows" class="recpane"></div></div>
 </div>
 
 <div id="wordsheet" class="screen" role="dialog" aria-label="The words" hidden>
@@ -148,5 +159,6 @@
 <script src="lyrics.js"></script>
 <script src="export.js"></script>
 <script src="mini.js"></script>
+<script src="copies.js"></script>
 </body>
 </html>

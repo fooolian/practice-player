@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='16', $=id=>document.getElementById(id);
+const VERSION='17', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -17,7 +17,7 @@ async function drawSongs(){
     const m=s.my||{}, n=m.loops?.length, k=sung.filter(t=>t.song===s.id).length, tk=k?k+(k>1?' takes':' take'):'', open=el('button',{onclick:()=>openSong(s)},el('b',{textContent:s.title}),
       el('span',{className:'soft',textContent:(s.own?['Your recording',mmss(s.seconds||0),tk]:[s.artist,keyName(m.key??s.key,s.minor),Math.round(m.bpm??s.bpm)+' bpm',n?n+(n>1?' loops':' loop'):'',tk]).filter(Boolean).join(' · ')}));
     const row=el('div',{className:'row'},open);
-    if(editing&&s!==EXAMPLE) row.append(el('button',{className:'out',textContent:'Remove',onclick:async()=>{if(confirm(s.own?`Delete “${s.title}”${k?` and its ${tk}`:''}? There’s no other copy, so this can’t be undone.`:`Remove “${s.title}” from this phone? Its loops go too. The Mini keeps the song.${k?` Your ${tk} stay on this phone, and are there again if you get the song back.`:''}`)){await removeSong(s.id);if(s.own)for(const t of (await allTakes()).filter(t=>t.song===s.id))await deleteTake(t.id);drawSongs()}}}));
+    if(editing&&s!==EXAMPLE) row.append(el('button',{className:'out',textContent:'Remove',onclick:async()=>{if(confirm(s.own?`Delete “${s.title}”${k?` and its ${tk}`:''}? ${mini&&copyOn&&k&&sung.every(t=>t.song!==s.id||takeSent[t.id])?'The Mini keeps its copy for 30 days.':'There’s no other copy, so this can’t be undone.'}`:`Remove “${s.title}” from this phone? Its loops go too. The Mini keeps the song.${k?` Your ${tk} stay on this phone, and are there again if you get the song back.`:''}`)){await removeSong(s.id);if(s.own)for(const t of (await allTakes()).filter(t=>t.song===s.id)){forgotten(t.id);await deleteTake(t.id)}drawSongs();copySoon(500)}}}));
     return row}),...(q?[]:far.map(farRow)));
   $('edit').hidden=!all.length; $('edit').textContent=editing?'Done':'Edit'; $('removeall').hidden=!editing||!all.some(s=>!s.own)||!!q;
   if(!rows.length) $('list').append(el('p',{className:'soft',textContent:'No song of that name.'}));
@@ -44,7 +44,7 @@ const say=s=>{$('msg').textContent=s;$('msg').hidden=!s};
 let turn=0;
 async function openSong(s,at,andPlay){
   const mine=++turn; busy=true; wanted=!!andPlay; hand=null; fine=null; const old=stopSound(); const c=startSound(); // both inside the tap
-  song=s; my=Object.assign({speed:100,semis:0,pos:0,snap:true,climb:false,loops:[],mix:{},solo:null},s.my); my.loops=my.loops||[]; from=null; tapping=null; entered=-1; dated(my); snap=things(my);
+  if(song!==s&&song?.id!==s.id){recPart=s.own?NEW:null;recName=null} song=s; my=Object.assign({speed:100,semis:0,pos:0,snap:true,climb:false,loops:[],mix:{},solo:null},s.my); my.loops=my.loops||[]; from=null; tapping=null; entered=-1; dated(my); snap=things(my);
   settings.speed=my.speed; settings.semis=my.semis; settings.loop=null; pos=at??my.pos??0; length=s.seconds; peaks=[]; lanes=[];
   $('songs').hidden=true; $('player').hidden=false; say('Opening…'); parts=[]; takes=[]; if(!live)leaveTake(); draw();
   try{
@@ -256,8 +256,9 @@ function drawParts(){
     const m=mix(n),low=!plain&&my.solo&&!heard(n)&&behind&&!m.off,on=plain||(my.solo?heard(n)||low:!m.off),read=el('button',{className:'read num',textContent:reads(m),ariaLabel:`Put ${n} back`,onclick:()=>{plain=false;m[mode]=pan?home(n):0;mixed()}});
     const name=el('button',{className:'name',onclick:()=>{plain=false;if(my.solo)join(n);else m.off=!m.off;mixed()}},el('i'),el('span',{},el('b',{textContent:n}),...(usedTake(n)?[el('small',{textContent:'take '+usedTake(n).n})]:[]))); press(name,on);
     const slide=el('input',{type:'range',min:pan?-100:-40,max:pan?100:6,step:1,ariaLabel:n+(pan?' pan':' volume')}); slide.value=m[mode]; slide.home=pan?home(n):0; slide.oninput=()=>{plain=false;press($('original'),false);m[mode]=+slide.value;read.textContent=reads(m);mixed(false)};
+    const by=d=>el('button',{className:'step',textContent:d<0?'−':'+',ariaLabel:n+(d<0?' 1 dB quieter':' 1 dB louder'),onclick:()=>{slide.value=+slide.value+d;slide.oninput()}});
     const solo=el('button',{className:'solo',textContent:'Solo',onclick:()=>{plain=false;my.solo=my.solo===n?null:n;my.also=[];mixed()}}); press(solo,my.solo===n);
-    const d=el('div',{className:'part'+(on?low?' low':'':' off')+(when?' when':'')},name,...(when?strip(n):[pan?el('div',{className:'lr'},'L',slide,'R'):slide,read]),solo); d.style.setProperty('--c',hue(n)); return d}));
+    const d=el('div',{className:'part'+(on?low?' low':'':' off')+(when?' when':pan?'':' steps')},name,...(when?strip(n):[pan?el('div',{className:'lr'},'L',slide,'R'):el('div',{className:'stepper'},by(-1),slide,by(1)),read]),solo); d.style.setProperty('--c',hue(n)); return d}));
   if(when){document.querySelectorAll('.strip canvas').forEach((c,i)=>drawStrip(c,parts[i]));heads()}
 }
 /* When each part plays. 'loud' is its loudness ten times a second, in dB. 'comes' is where it's heard: [start, end] in seconds.

@@ -21,7 +21,7 @@ async function lookAtMini(tapped){
     /* Tailscale can be set to wake when this asks for the Mini, which takes a moment: so ask again soon, twice, before giving up. */
     if(!e.message.startsWith('Couldn')&&missed++<2){if(tapped)note('Waiting for Tailscale…');again=setTimeout(()=>lookAtMini(tapped),2500)}
     else if(tapped||/^Couldn/.test(e.message))note(e.message.startsWith('Couldn')?e.message:'Couldn’t reach the Mini. Is Tailscale on, on this phone?')}
-  finally{fetching=false;showMini();drawSongs()}
+  finally{fetching=false;showMini();drawSongs();if(reached)copyTakes(true);else showCopies()}
 }
 /* Your changes, the same on every device. The Mini keeps the newest of each thing (loops, sections, words, mix, speed, key...); this sends
    what changed here and takes in what changed elsewhere. 'dirty': something here hasn't reached the Mini yet. 'got': the Mini's count when we last looked. */
@@ -69,7 +69,7 @@ const farRow=s=>el('div',{className:'row far'},el('span',{className:'what'},el('
 function showMini(){$('mini').textContent=!mini?'Connect to the Mini':reached===false?(missed>2?'Can’t reach the Mini just now':'Looking for the Mini…'):'Connected to the Mini'}
 $('mini').onclick=()=>{
   const v=prompt(mini?'The Mini’s address. Clear it to disconnect.':'Paste the Mini’s address',mini?mini.replace('https://',''):''); if(v===null) return;
-  const t=v.trim().replace(/\/+$/,''); if(!t){mini=null;reached=null;far=[];kept('mini',null);showMini();drawSongs();note('Disconnected from the Mini.');return}
+  const t=v.trim().replace(/\/+$/,''); if(!t){mini=null;reached=null;far=[];away=null;kept('mini',null);showMini();showCopies();drawSongs();note('Disconnected from the Mini.');return}
   try{const u=new URL(/^https?:\/\//.test(t)?t:'https://'+t);if(u.protocol!=='https:'&&u.hostname!=='127.0.0.1')throw 0;mini=u.origin}catch(e){note('That doesn’t look like an address.');return}
   kept('mini',mini);reached=null;missed=0;note('Looking for the Mini…');lookAtMini(true);
 };
