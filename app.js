@@ -1,10 +1,13 @@
 'use strict';
-const VERSION='21', $=id=>document.getElementById(id);
+const VERSION='22', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
 const el=(tag,o={},...kids)=>{const e=Object.assign(document.createElement(tag),o);e.append(...kids);return e};
 const press=(b,on)=>b.setAttribute('aria-pressed',String(!!on));
+/* A MacBook-sized window shows the song on the left and the words, or the parts, beside it. onView: is that tab on the screen? On the phone, only the one you're on. */
+const wide=matchMedia('(min-width:900px) and (min-height:500px)'), mouse=matchMedia('(hover:hover) and (pointer:fine)');
+const onView=t=>t===tab||wide.matches&&tab!=='record'&&(t==='song'||t==='lyrics'&&tab==='song');
 let song=null, my=null, peaks=[], tab='song', list='sections', mode='vol', from=null, busy=false, wanted=false, editing=false;
 // my: what you've set for this song. {speed,semis,pos,snap,climb,loops:[{name,a,b}],sections:[{a,name}] once you've changed the Mini's guess,mix:{Drums:{vol,pan,off}},solo,also:[parts added to the solo],bpm,key}
 log(`--- opened, ${navigator.standalone||matchMedia('(display-mode: standalone)').matches?'from the Home Screen':'in a browser'}, ${navigator.onLine?'online':'no signal'}, v${VERSION}`);
@@ -44,7 +47,7 @@ const say=s=>{$('msg').textContent=s;$('msg').hidden=!s};
 let turn=0;
 async function openSong(s,at,andPlay){
   const mine=++turn; busy=true; wanted=!!andPlay; hand=null; fine=null; const old=stopSound(); const c=startSound(); // both inside the tap
-  if(song!==s&&song?.id!==s.id){recPart=s.own?NEW:null;recName=null} song=s; my=Object.assign({speed:100,semis:0,pos:0,snap:true,climb:false,loops:[],mix:{},solo:null},s.my); my.loops=my.loops||[]; from=null; tapping=null; entered=-1; dated(my); snap=things(my);
+  if(song!==s&&song?.id!==s.id){recPart=s.own?NEW:null;recName=null} song=s; my=Object.assign({speed:100,semis:0,pos:0,snap:true,climb:false,loops:[],mix:{},solo:null},s.my); my.loops=my.loops||[]; from=null; tapping=null; entered=-1; pull=null; past=[]; lost=null; dated(my); snap=things(my);
   settings.speed=my.speed; settings.semis=my.semis; settings.loop=null; pos=at??my.pos??0; length=s.seconds; peaks=[]; lanes=[];
   $('songs').hidden=true; $('player').hidden=false; say('Opening…'); parts=[]; takes=[]; if(!live)leaveTake(); draw();
   try{
@@ -68,7 +71,7 @@ const things=m=>Object.fromEntries(Object.keys(CARRIED).map(k=>[k,JSON.stringify
 function dated(m){if(m.when)return;m.when={};const t=things(m);for(const k in CARRIED)if(t[k]!==JSON.stringify(CARRIED[k])){m.when[k]=1;m.dirty=true}} // changes from before version 14: older than anything newer
 function noticeChanges(){const t=things(my);let any=false;for(const k in t)if(t[k]!==snap[k]){my.when[k]=Date.now();any=true}snap=t;if(any){my.dirty=true;carrySoon()}}
 /* Changes that came from another device, for the song that's open. */
-function takeIn(got){for(const [k,v] of got){if(v===null)delete my[k];else my[k]=v}snap=things(my);settings.speed=my.speed;settings.semis=my.semis;if(!busy){change();mixNow()}draw()}
+function takeIn(got){if(got.some(([k])=>k==='sections'||k==='loops'))past=[];for(const [k,v] of got){if(v===null)delete my[k];else my[k]=v}snap=things(my);settings.speed=my.speed;settings.semis=my.semis;if(!busy){change();mixNow()}draw()}
 $('back').onclick=async()=>{if(live)return;leaveTake();my.pos=pos;keep();clearTimeout(saving);saving=0;if(song.own&&!takes.length&&!(await allTakes().catch(()=>[1])).some(t=>t===1||t.song===song.id))await removeSong(song.id).catch(()=>{});else if(song!==EXAMPLE)await saveSong(song).catch(e=>log('not saved: '+e.message));turn++;from=null;$('player').hidden=true;$('songs').hidden=false;busy=false;stopSound();drawSongs();lookAtMini()};
 
 /* ---- playing ---- */
@@ -100,7 +103,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(song&&m
 /* ---- the song tab: waveform and loops ----
    Two views. The top one is close up: the line stays put and you slide the sound under it, so a finger's width is a fraction of a second.
    The strip below is the whole song: touch it anywhere to go there. While a finger is down, 'hand' is where it's pointing; the sound moves when you let go. */
-let hand=null, fine=null, span=8; // span: seconds across the close-up view
+let hand=null, fine=null, span=wide.matches?12:8; // span: seconds across the close-up view
 const FINE=100, shown=()=>hand??pos;
 /* Loudness 100 times a second, for the close-up. Worked out here before the sound is handed to the engine. */
 function closeUp(ps){
@@ -109,13 +112,14 @@ function closeUp(ps){
   return out.map(m=>m/top);
 }
 function board(id){const c=$(id),w=c.clientWidth,h=c.clientHeight,r=devicePixelRatio||1;if(!w)return null;if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);return {g,w,h}}
-const chosen=()=>settings.loop||(from!==null?[from,Math.max(from,shown())]:null);
+const chosen=()=>{const l=settings.loop;return l&&pull?.end>=0?pull.end?[l[0],pull.t]:[pull.t,l[1]]:l||(from!==null?[from,Math.max(from,shown())]:null)};
+const startOf=i=>pull?.k===i?pull.t:secs()[i].a; // where a section starts, or is being dragged to
 function wave(){
   const at=shown(), l=chosen(); if(!length){$('time').textContent='';for(const c of ['wave','close'])board(c);return} $('time').textContent=(hand===null?mmss(at):mmss(at)+(at%1).toFixed(2).slice(1,3))+' / '+mmss(length); if(document.activeElement!==$('seek')||playing)$('seek').value=at;
   const b=board('wave'); if(!b) return; const {g,w,h}=b,x=t=>t/length*w;
   if(l){g.fillStyle='#2b5a4e';g.fillRect(x(l[0]),0,Math.max(2,x(l[1]-l[0])),h)}
   const n=Math.floor(w/3); for(let i=0;i<n&&peaks.length;i++){let m=0;for(let j=Math.floor(i/n*peaks.length);j<(i+1)/n*peaks.length;j++)m=Math.max(m,peaks[j]);const y=Math.max(2,m*(h-12));g.fillStyle=i*3<x(at)?'#4fc3a1':'#6b727d';g.fillRect(i*3,(h-y)/2,2,y)}
-  g.fillStyle='#e6e8eb'; for(const s of secs().slice(1)){g.fillRect(x(s.a),0,1,7);g.fillRect(x(s.a),h-7,1,7)}
+  g.fillStyle='#e6e8eb'; for(let i=1;i<secs().length;i++){const X=x(startOf(i));g.fillRect(X,0,1,7);g.fillRect(X,h-7,1,7)}
   g.fillStyle='#fff'; g.fillRect(Math.max(0,Math.min(w-2,x(at)-1)),0,2,h); closeView();
 }
 function closeView(){
@@ -125,12 +129,12 @@ function closeView(){
   g.fillStyle='#3f4550'; const beats=song.beats?.length?song.beats:null,q=60/song.bpm; // the beats loops snap to
   if(beats){for(const t of beats)if(t>a&&t<z)g.fillRect(x(t),0,1,h)}else for(let i=Math.max(0,Math.ceil(a/q));i*q<Math.min(z,length);i++)g.fillRect(x(i*q),0,1,h);
   if(fine){const size=3/per; for(let k=Math.max(0,Math.floor(a/size));k*size<Math.min(z,length);k++){let m=0;for(let j=Math.floor(k*size*FINE),e=Math.max(j+1,(k+1)*size*FINE);j<e&&j<fine.length;j++)m=Math.max(m,fine[j]);const y=Math.max(2,m*(h-20));g.fillStyle=k*size<at?'#4fc3a1':'#8a919c';g.fillRect(x(k*size),(h-y)/2,2,y)}}
-  if(l){g.fillStyle='#4fc3a1';for(const t of settings.loop||[from])g.fillRect(x(t)-1,0,2,h)}
-  g.font='500 12px -apple-system,system-ui,sans-serif'; g.textBaseline='top'; secs().forEach((s,i)=>{if(s.a<a-span||s.a>z)return;const n=called(i),X=x(s.a);g.fillStyle='#1f2228';g.fillRect(X,0,g.measureText(n).width+10,17);g.fillStyle='#e6e8eb';if(i)g.fillRect(X,0,1,h);g.fillText(n,X+5,3)});
-  g.fillStyle='#fff'; g.fillRect(w/2-1,0,2,h);
+  if(l){g.fillStyle='#4fc3a1';for(const t of settings.loop?l:[from])g.fillRect(x(t)-1,0,2,h)}
+  g.font='500 12px -apple-system,system-ui,sans-serif'; g.textBaseline='top'; secs().forEach((s,i)=>{const t=startOf(i);if(t<a-span||t>z)return;const n=called(i),X=x(t);g.fillStyle='#1f2228';g.fillRect(X,0,g.measureText(n).width+10,17);g.fillStyle='#e6e8eb';if(i)g.fillRect(X,0,1,h);g.fillText(n,X+5,3)});
+  g.fillStyle='#fff'; g.fillRect(w/2-1,0,2,h); drawKnobs(g,w,h,x);
 }
 /* Smooth while playing: the close-up moves too fast for the ordinary 12 times a second. */
-(function smooth(){requestAnimationFrame(smooth);if(playing&&hand===null&&tab==='song'&&!$('player').hidden&&!document.hidden){follow();closeView()}})();
+(function smooth(){requestAnimationFrame(smooth);if(playing&&hand===null&&onView('song')&&!$('player').hidden&&!document.hidden){follow();closeView()}})();
 /* A finger, or two to zoom. Inside a loop the close-up stops at the loop's ends, so a small slide can't lose it. */
 function fingers(box,{start,move,two,done}){
   const down=new Map(); let zoomed=false;
@@ -141,6 +145,58 @@ function fingers(box,{start,move,two,done}){
   box.addEventListener('pointerup',e=>end(e,true)); box.addEventListener('pointercancel',e=>end(e,false));
 }
 function land(p){const l=settings.loop;if(l&&(p<l[0]||p>=l[1]))settings.loop=null;jump(p);my.pos=pos;keep();draw()}
+/* ---- moving a loop's ends and a section's edges ----
+   A knob at the foot of the close-up for each edge that can move: drag it, and the rest of the picture stays put. Above the knobs, and anywhere else, you slide the song as before.
+   Nothing changes until you let go. A loop's knobs sit just outside it, so they can't cover each other. While playing without a loop, a finger gets no
+   section knobs: they'd be moving, and easy to catch by accident. */
+let pull=null; // while dragging: {k: the section that starts here (null: only a loop's end), end: 0 a loop's start, 1 its end, -1 a section's edge, t: where it is now}
+function knobs(){
+  if(from!==null||!length) return []; const l=settings.loop,s=secs();
+  if(l){const i=list==='sections'?picked():-1;return [0,1].filter(e=>i<0||i+e>0&&i+e<s.length).map(e=>({t:l[e],end:e,k:i<0?null:i+e}))}
+  return list==='sections'&&(!playing||mouse.matches)?s.slice(1).map((x,j)=>({t:x.a,end:-1,k:j+1})):[];
+}
+const beside=end=>end<0?0:end?11:-11, exact=t=>mmss(t)+(t%1).toFixed(3).slice(1,4);
+function drawKnobs(g,w,h,x){
+  for(const o of knobs()){const on=pull&&pull.k===o.k&&pull.end===o.end, X=x(on?pull.t:o.t), c=X+beside(o.end), y=h-25; if(c<-12||c>w+12) continue;
+    g.fillStyle=o.end<0?'#e6e8eb':'#4fc3a1'; if(o.end<0)g.fillRect(X-.5,0,1.5,h); g.beginPath(); if(g.roundRect)g.roundRect(c-11,y,22,25,o.end<0?6:o.end?[0,6,6,0]:[6,0,0,6]);else g.rect(c-11,y,22,25); g.fill();
+    g.fillStyle='#10201b'; g.fillRect(c-3.5,y+7,2,11); g.fillRect(c+1.5,y+7,2,11);
+    if(on){g.font='600 14px -apple-system,system-ui,sans-serif';const n=exact(pull.t),W=g.measureText(n).width+14,L=Math.max(2,Math.min(w-W-2,X-W/2));g.fillStyle='#e6e8eb';g.fillRect(L,y-27,W,22);g.fillStyle='#16181c';g.fillText(n,L+7,y-23)}}
+}
+function knobAt(e){
+  const r=$('near').getBoundingClientRect(), touch=e.pointerType!=='mouse', x=e.clientX-r.left; if(e.clientY<r.bottom-(touch?46:32)) return null;
+  let best=null, d=touch?24:15; for(const o of knobs()){const far=Math.abs(x-(r.width/2+(o.t-shown())*r.width/span+beside(o.end)));if(far<d){d=far;best=o}} return best;
+}
+/* Where the dragged edge is now. At the sides of the picture, the song moves along underneath. */
+function pulling(now){
+  const p=pull, r=$('near').getBoundingClientRect(), x=p.x-r.left, m=30, out=x<m?x-m:x>r.width-m?x-r.width+m:0, s=secs();
+  if(out*(p.x-p.x0)>0&&now>p.at){hand=Math.max(0,Math.min(length,hand+Math.max(-1,Math.min(1,out/m))*span*.7*Math.min(.05,(now-p.at)/1000)));p.went=true} p.at=now;
+  const [lo,hi]=p.k!==null?[s[p.k-1].a+.3,ends(p.k)-.3]:p.end?[settings.loop[0]+.15,length]:[0,settings.loop[1]-.15];
+  let t=Math.max(lo,Math.min(hi,hand+(x-r.width/2)*span/r.width+p.off));
+  if(my.snap&&!p.free){const b=near(t); if(p.k===null&&(p.end?length-t<Math.abs(b-t):t<Math.abs(b-t))) t=p.end?length:0; else{t=b<lo?step(b,1):b>hi?step(b,-1):b; if(t<lo||t>hi) t=p.t}}
+  p.t=Math.round(t*1000)/1000;
+}
+(()=>{
+  const box=$('near'); let id=null;
+  const frame=now=>{if(id===null||!pull)return;if(pull.moved){pulling(now);wave()}requestAnimationFrame(frame)};
+  const own=e=>{if(e.pointerId!==id)return id!==null&&e.stopImmediatePropagation();e.stopImmediatePropagation();return true};
+  box.addEventListener('pointerdown',e=>{
+    if(id!==null){e.stopImmediatePropagation();return} slideNow(); if(busy||!length||hand!==null||(e.pointerType==='mouse'&&e.button))return; follow(); const o=knobAt(e); if(!o)return;
+    e.preventDefault();e.stopImmediatePropagation();box.setPointerCapture(id=e.pointerId);hand=pos; const r=box.getBoundingClientRect();
+    pull={...o,was:o.t,x:e.clientX,x0:e.clientX,off:o.t-(pos+(e.clientX-r.left-r.width/2)*span/r.width),at:performance.now(),free:e.shiftKey}; requestAnimationFrame(frame);wave()});
+  box.addEventListener('pointermove',e=>{if(id===null){if(e.pointerType==='mouse'&&!e.buttons)box.style.cursor=knobAt(e)?'ew-resize':'';return}if(!own(e)||!pull)return;pull.x=e.clientX;pull.free=e.shiftKey;if(Math.abs(e.clientX-pull.x0)>=4)pull.moved=true});
+  const end=ok=>e=>{
+    if(!own(e))return; id=null; const p=pull, view=hand; if(p&&ok&&p.moved){p.x=e.clientX;p.free=e.shiftKey;pulling(0)} pull=null; hand=null; if(!p){wave();return}
+    if(ok&&!p.moved){const r=box.getBoundingClientRect();land(hold(view+(e.clientX-r.left-r.width/2)*span/r.width))} // only a tap: goes to that spot, as anywhere else
+    else if(ok&&p.t!==p.was){if(p.k!==null)moveEdge(p.k,p.t);else moveLoop(p.end,p.t); if(p.went&&!playing){jump(hold(view));my.pos=pos;keep()}} wave()};
+  box.addEventListener('pointerup',end(true)); box.addEventListener('pointercancel',end(false));
+})();
+/* On the Mac: two fingers sideways slide the song, a pinch zooms. (Chrome calls a pinch a wheel with Ctrl held; Safari and DuckDuckGo have their own name for it.) */
+const zoom=by=>{span=Math.max(2,Math.min(30,span/by));wave()};
+let sliding=0; function slideNow(){if(!sliding)return;clearTimeout(sliding);sliding=0;const p=hand;hand=null;if(p!==null)land(p)}
+$('near').addEventListener('wheel',e=>{
+  if(!e.ctrlKey&&Math.abs(e.deltaX)<=Math.abs(e.deltaY)&&!sliding) return; e.preventDefault(); if(busy||!length||pull) return; if(e.ctrlKey){zoom(Math.exp(-e.deltaY/100));return}
+  if(hand!==null&&!sliding) return; if(hand===null)hand=follow(); hand=hold(hand+e.deltaX*span/$('near').clientWidth); clearTimeout(sliding); sliding=setTimeout(slideNow,160); wave()},{passive:false});
+{let was=1; for(const k of ['gesturestart','gesturechange','gestureend'])$('near').addEventListener(k,e=>{if(!mouse.matches)return;e.preventDefault();if(k==='gesturestart')was=1;else{zoom(e.scale/was);was=e.scale}},{passive:false})}
 let grip=null;
 const hold=p=>{const l=settings.loop;return l?Math.max(l[0],Math.min(l[1]-.02,p)):Math.max(0,Math.min(length-.05,p))};
 fingers($('near'),{start:x=>{follow();hand=pos;grip={x,p:pos}},move:x=>{if(Math.abs(x-grip.x)>=5)grip.slid=true;hand=hold(grip.p-(x-grip.x)*span/$('near').clientWidth)},done:x=>Math.abs(x-grip.x)<5&&!grip.slid?hold(grip.p+(x-$('near').getBoundingClientRect().left)/$('near').clientWidth*span-span/2):hold(grip.p-(x-grip.x)*span/$('near').clientWidth), // a plain tap goes to that spot
@@ -152,19 +208,27 @@ const bpm=()=>my?.bpm??song?.bpm??100;
 /* Loop ends snap to the beat unless you turn that off. The Mini's beats may be uneven, so use its list where there is one. */
 function near(t){const b=song.beats;if(!my.snap)return t;if(!b?.length){const q=60/song.bpm;return Math.round(t/q)*q}return b.reduce((a,x)=>Math.abs(x-t)<Math.abs(a-t)?x:a,b[0])}
 function step(t,d){const b=song.beats;if(!my.snap)return t+d*.05;if(!b?.length)return near(t+d*60/song.bpm);const n=d>0?b.find(x=>x>t+.02):b.findLast(x=>x<t-.02);return n??t}
+/* Changes to sections and saved loops can be undone (Cmd-Z), back to when the song was opened. */
+let past=[]; const undoable=()=>{past.push(JSON.stringify([my.sections??null,my.loops,settings.loop]));if(past.length>60)past.shift()};
+function undo(){
+  if(!past.length){say('Nothing left to undo.');setTimeout(()=>say(''),2500);return} const [s,l,on]=JSON.parse(past.pop()); if(s)my.sections=s;else delete my.sections; my.loops=l; settings.loop=on; from=null;
+  follow(); change({active:playing,input:pos=hold(pos)}); my.pos=pos; keep(); draw();
+}
 function setLoop(a,b){a=Math.max(0,a);b=Math.min(length,b);if(b-a<.15)return false;settings.loop=[a,b];change(pos>=b||pos<a?{active:playing,input:pos=a}:{active:playing});return true}
 $('loopset').onclick=()=>{
   const l=settings.loop;
-  if(l){let i=my.loops.length+1;while(my.loops.some(x=>x.name==='Loop '+i))i++;const name=prompt('Name this loop','Loop '+i);if(name){my.loops.push({name:name.trim().slice(0,40)||'Loop '+i,a:l[0],b:l[1]});my.loops.sort((x,y)=>x.a-y.a);keep()}}
+  if(l){let i=my.loops.length+1;while(my.loops.some(x=>x.name==='Loop '+i))i++;const name=prompt('Name this loop','Loop '+i);if(name){undoable();my.loops.push({name:name.trim().slice(0,40)||'Loop '+i,a:l[0],b:l[1]});my.loops.sort((x,y)=>x.a-y.a);keep()}}
   else if(from===null) from=near(pos);
   else{let to=near(pos);if(to<=from+.02)to=step(from,1);if(setLoop(from,to))from=null}
   draw();
 };
 $('loopoff').onclick=()=>{settings.loop=null;from=null;change({active:playing,input:pos});draw()};
 document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{
-  const l=settings.loop;if(!l)return;const [end,d]=b.dataset.n.split(',').map(Number),was=[...l],n=[...l];n[end]=step(n[end],d);
+  const l=settings.loop;if(!l)return;const [end,d]=b.dataset.n.split(',').map(Number),n=[...l];n[end]=step(n[end],d);
   const i=list==='sections'?picked():-1; if(i>=0){moveEdge(i+end,n[end]);return}
-  if(setLoop(...n)){const s=my.loops.find(x=>x.a===was[0]&&x.b===was[1]);if(s){[s.a,s.b]=settings.loop;keep()}}draw()});
+  moveLoop(end,n[end])});
+/* A saved loop keeps its new ends. */
+function moveLoop(end,t){const was=settings.loop,n=[...was];n[end]=t;undoable();if(setLoop(...n)){const s=my.loops.find(x=>x.a===was[0]&&x.b===was[1]);if(s){[s.a,s.b]=settings.loop;my.loops.sort((x,y)=>x.a-y.a);keep()}else past.pop()}else past.pop();draw()}
 /* ---- sections ----
    The Mini's guess, until you change something: then your own copy, which always wins. Each runs until the next begins.
    Sections with the same name count as the same music, and are numbered on the screen. */
@@ -172,12 +236,12 @@ const secs=()=>my?.sections||(song?.sections?.length?song.sections:[{a:0,name:'A
 const called=i=>{const s=secs(),same=s.filter(x=>x.name===s[i].name);return same.length>1?s[i].name+' '+(same.indexOf(s[i])+1):s[i].name};
 const here=()=>Math.max(0,secs().findLastIndex(s=>s.a<=shown()+.01));
 const picked=()=>{const l=settings.loop;return l?secs().findIndex((s,i)=>Math.abs(s.a-l[0])<.01&&Math.abs(ends(i)-l[1])<.01):-1};
-const mine=()=>my.sections??=secs().map(s=>({...s}));
+const mine=()=>{undoable();return my.sections??=secs().map(s=>({...s}))};
 let entered=-1; // the section you last tapped, for as long as you're still in it
 function playSection(i){entered=i;land(secs()[i].a);if(!playing)go(true)}
 function loopSection(i){from=null;entered=i;const s=secs()[i];pos=s.a;settings.loop=[s.a,ends(i)];change({active:playing,input:pos});my.pos=pos;keep();draw()}
 /* Where one section ends the next begins, so moving an edge changes both. */
-function moveEdge(k,t){const s=secs();if(k<1||k>=s.length||t<s[k-1].a+.3||t>ends(k)-.3)return;const i=picked();mine()[k].a=t;keep();setLoop(secs()[i].a,ends(i));draw()}
+function moveEdge(k,t){const s=secs();if(k<1||k>=s.length||t<s[k-1].a+.3||t>ends(k)-.3)return;const i=picked();mine()[k].a=t;keep();if(i>=0)setLoop(secs()[i].a,ends(i));draw()}
 function rename(i){
   const old=secs()[i].name, name=prompt('Name this section',old)?.trim().slice(0,30); if(!name||name===old) return;
   const s=mine(), others=s.filter((x,j)=>j!==i&&x.name===old);
@@ -190,15 +254,16 @@ function splitHere(){
   const name=prompt('A new section starts here. Name it',String.fromCharCode(c))?.trim().slice(0,30); if(!name) return;
   const on=picked()===i; mine().splice(i+1,0,{a:t,name}); if(on) settings.loop=null; keep(); if(on) loopSection(i+1); else draw();
 }
-function join(i){if(!i||!confirm(`Join “${called(i)}” onto “${called(i-1)}”?`))return;mine().splice(i,1);keep();loopSection(i-1)}
+function joinUp(i){if(!i||!confirm(`Join “${called(i)}” onto “${called(i-1)}”?`))return;mine().splice(i,1);keep();loopSection(i-1)}
 function drawSections(){
   const on=picked();
   $('loops').replaceChildren(...secs().map((s,i)=>{
     const b=el('button',{className:'run',ariaLabel:`${called(i)}, ${mmss(s.a)} to ${mmss(ends(i))}. Play it`,onclick:e=>{if(!e.detail)playSection(i)}},el('b',{textContent:called(i)}),el('span',{className:'soft num',textContent:mmss(s.a)+'–'+mmss(ends(i))})); b.dataset.i=i;
     const loop=el('button',{className:'more loop',textContent:'Loop',ariaLabel:'Loop '+called(i),onclick:()=>on===i?$('loopoff').onclick():loopSection(i)}); press(loop,on===i);
     return el('div',{className:'row sec'+(on===i?' on':'')},b,loop,pen(i))}),
-    el('div',{className:'two'},el('button',{className:'btn',textContent:'Split here',onclick:splitHere}),el('button',{className:'btn',textContent:'Join to the one before',disabled:on<1,onclick:()=>join(on)})),
-    ...(my.sections&&song.sections?.length?[el('button',{className:'link quiet mid',textContent:'Put back the Mini’s guess',onclick:()=>{if(confirm('Put back the Mini’s guess? Your names and changes to these sections go.')){delete my.sections;settings.loop=null;change({active:playing,input:pos});keep();draw()}}})]:[]));
+    el('div',{className:'two'},el('button',{className:'btn',textContent:'Split here',onclick:splitHere}),el('button',{className:'btn',textContent:'Join to the one before',disabled:on<1,onclick:()=>joinUp(on)})),
+    ...(wide.matches?[snapper('Edges')]:[]),
+    ...(my.sections&&song.sections?.length?[el('button',{className:'link quiet mid',textContent:'Put back the Mini’s guess',onclick:()=>{if(confirm('Put back the Mini’s guess? Your names and changes to these sections go.')){undoable();delete my.sections;settings.loop=null;change({active:playing,input:pos});keep();draw()}}})]:[]));
 }
 function pen(i){const b=el('button',{className:'more',ariaLabel:'Rename '+called(i),onclick:()=>rename(i)});b.innerHTML='<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l.8-3.500L13.500 3.800l2.700 2.700L7.500 15.200z"/></svg>';return b}
 /* The first tap on a section plays it from its start. After that, a tap moves to that spot in it. Sliding always does; the sound moves on letting go. Sliding up or down still scrolls the list.
@@ -212,8 +277,9 @@ function pen(i){const b=el('button',{className:'more',ariaLabel:'Rename '+called
   box.addEventListener('pointerup',done(true)); box.addEventListener('pointercancel',done(false));
 })();
 /* Shows how far through each section you are. */
-function progress(){if(list!=='sections'||tab!=='song')return;const p=shown(),h=here();document.querySelectorAll('.sec').forEach((r,i)=>{if(i<secs().length)r.style.setProperty('--p',i===h?Math.max(0,Math.min(100,(p-secs()[i].a)/(ends(i)-secs()[i].a)*100)).toFixed(1)+'%':'0%')})}
+function progress(){if(list!=='sections'||!onView('song'))return;const p=shown(),h=here();document.querySelectorAll('.sec').forEach((r,i)=>{if(i<secs().length)r.style.setProperty('--p',i===h?Math.max(0,Math.min(100,(p-secs()[i].a)/(ends(i)-secs()[i].a)*100)).toFixed(1)+'%':'0%')})}
 document.querySelectorAll('[data-list]').forEach(b=>b.onclick=()=>{list=b.dataset.list;if(list==='sections')from=null;draw();$('loops').scrollTop=0});
+function snapper(what){const b=el('button',{id:'snap',className:'link quiet mid',textContent:what+(my.snap?' snap to the beat':' don’t snap to the beat'),onclick:()=>{my.snap=!my.snap;keep();draw()}});press(b,my.snap);return b}
 function drawLoops(){
   const l=settings.loop;
   $('loopset').textContent=l?'Save this loop':from!==null?'End the loop here':'Start a loop here'; $('loopset').disabled=!!l&&my.loops.some(x=>x.a===l[0]&&x.b===l[1])||busy;
@@ -221,11 +287,10 @@ function drawLoops(){
   const bySection=list==='sections', on=picked(); $('nudge').hidden=!l||bySection&&on<0; $('loopset2').hidden=bySection;
   document.querySelectorAll('[data-list]').forEach(b=>press(b,b.dataset.list===list)); document.querySelectorAll('[data-n]').forEach(b=>b.disabled=bySection&&(b.dataset.n[0]==='0'?on===0:on===secs().length-1));
   if(bySection) return drawSections();
-  const snap=el('button',{id:'snap',className:'link quiet mid',textContent:my.snap?'Loops snap to the beat':'Loops don’t snap to the beat',onclick:()=>{my.snap=!my.snap;keep();draw()}}); press(snap,my.snap);
   $('loops').replaceChildren(...(my.loops.length?my.loops.map(x=>{const on=l&&x.a===l[0]&&x.b===l[1];
     const b=el('button',{onclick:()=>{from=null;if(on){$('loopoff').onclick();return}pos=x.a;settings.loop=[x.a,x.b];change({active:playing,input:pos});draw()}},el('b',{textContent:x.name}),el('span',{className:'soft num',textContent:mmss(x.a)+'–'+mmss(x.b)})); press(b,on);
-    return el('div',{className:'row'+(on?' on':'')},b,el('button',{className:'more',textContent:'×',ariaLabel:'Remove '+x.name,onclick:()=>{if(confirm(`Remove the loop “${x.name}”?`)){my.loops=my.loops.filter(y=>y!==x);keep();draw()}}}))}):
-    [el('p',{className:'soft',textContent:'None yet. Set a loop above, then save it with a name.'})]),snap);
+    return el('div',{className:'row'+(on?' on':'')},b,el('button',{className:'more',textContent:'×',ariaLabel:'Remove '+x.name,onclick:()=>{if(confirm(`Remove the loop “${x.name}”?`)){undoable();my.loops=my.loops.filter(y=>y!==x);keep();draw()}}}))}):
+    [el('p',{className:'soft',textContent:'None yet. Set a loop above, then save it with a name.'})]),snapper('Loops'));
 }
 
 /* ---- the parts tab ---- */
@@ -286,7 +351,7 @@ function drawStrip(c,n){
   const g=c.getContext('2d');g.scale(r,r);const N=Math.floor(w/3),K=L.loud.length,mark=hue(n);
   for(let i=0;i<N;i++){let m=0,q=0;for(let k=Math.floor(i/N*K),z=Math.max(k+1,(i+1)/N*K);k<z&&k<K;k++){m+=10**(L.loud[k]/10);q++}m=10*Math.log10(m/q+1e-10);const a=i/N*length,b=(i+1)/N*length,on=L.comes.some(x=>x[0]<b&&x[1]>a),y=Math.max(2,Math.min(1,(m-L.own+24)/26)*(h-6));g.fillStyle=on?mark:'#4a505b';g.fillRect(i*3,(h-(on?y:2))/2,2,on?y:2)}
 }
-function heads(){if(mode!=='when'||tab!=='parts'||!length)return;const at=(shown()/length*100).toFixed(2)+'%';document.querySelectorAll('.strip').forEach(s=>s.style.setProperty('--at',at))}
+function heads(){if(mode!=='when'||!onView('parts')||!length)return;const at=(shown()/length*100).toFixed(2)+'%';document.querySelectorAll('.strip').forEach(s=>s.style.setProperty('--at',at))}
 /* Lands just before the part comes in, so its first note isn't cut. After the last time, back to the first. */
 function nextTime(n){if(busy)return;const c=lives[parts.indexOf(n)]?.comes;if(!c?.length)return;const x=c.find(x=>x[0]-.4>follow()+.3)||c[0];land(Math.max(0,x[0]-.4));heads()}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;drawParts()});
@@ -326,9 +391,32 @@ addEventListener('pointerdown',e=>{const s=e.target;if(s.home===undefined)return
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(live)return;leaveTake();tab=b.dataset.tab;draw()});
 function draw(){
   if(!song) return; $('title').textContent=song.title;
-  for(const t of ['song','parts','lyrics','record']) $('tab-'+t).hidden=t!==tab; $('deck').hidden=tab==='record'; drawRecord(); document.querySelectorAll('[data-tab]').forEach(b=>press(b,b.dataset.tab===tab));
+  for(const t of ['song','parts','lyrics','record']) $('tab-'+t).hidden=!onView(t); $('deck').hidden=tab==='record'; drawRecord(); document.querySelectorAll('[data-tab]').forEach(b=>press(b,b.dataset.tab===tab||wide.matches&&tab==='song'&&b.dataset.tab==='lyrics'));
   $('play').setAttribute('aria-label',wanted?'Starting when the song has opened. Tap to cancel':playing?'Pause':'Play'); $('playshape').setAttribute('d',playing||wanted?'M8 5h6v24H8zM20 5h6v24h-6z':'M10 4.500v25L30 17z'); $('play').classList.toggle('soon',busy&&wanted);
   drawLoops(); drawParts(); drawWords(); drawSpeed(); tick();
 }
-addEventListener('keydown',e=>{if(e.code==='Space'&&!e.target.matches('input,select,button,summary')&&!$('player').hidden){e.preventDefault();$('play').onclick()}});
+wide.addEventListener('change',()=>{if(song&&!$('player').hidden)draw()});
+
+/* ---- keys ----
+   Never while you're typing, with a sheet open or while recording. After a click, keys belong to the player; after Tab, Space and the arrows work the button or slider you're on. */
+let tabbing=false, lost=null; // lost: a loop you turned off with L, to turn back on
+addEventListener('pointerdown',()=>{tabbing=false},true);
+const secKey=d=>{const on=picked(),i=here(),n=on>=0?Math.max(0,on+d):d>0?i+1:follow()-secs()[i].a<1.5?Math.max(0,i-1):i;if(n>=secs().length)return;if(on>=0)loopSection(n);else{entered=n;land(secs()[n].a)}document.querySelectorAll('.sec')[n]?.scrollIntoView({block:'nearest'})};
+function loopKey(){
+  const l=settings.loop; if(l){lost=list==='sections'&&picked()>=0?null:[...l];$('loopoff').onclick();return}
+  if(lost&&pos>=lost[0]-1&&pos<=lost[1]+1){from=null;setLoop(...lost);draw();return} from=null; const i=here(),at=follow(); settings.loop=[secs()[i].a,ends(i)]; change({active:playing,input:pos=hold(at)}); draw(); // stays where it is, unlike the Loop button
+}
+const KEYED={ArrowLeft:e=>walk(-1,e),ArrowRight:e=>walk(1,e),ArrowUp:()=>secKey(-1),ArrowDown:()=>secKey(1),l:loopKey,s:()=>{if(!onView('song'))return;if(list!=='sections'){list='sections';from=null;draw()}follow();splitHere()},'+':()=>zoom(1.4),'=':()=>zoom(1.4),'-':()=>zoom(1/1.4),_:()=>zoom(1/1.4)};
+const walk=(d,e)=>{jump(hold(follow()+d*60/bpm()*(e.shiftKey?1:4)));my.pos=pos;keep();tick()};
+addEventListener('keydown',e=>{
+  if(e.key==='Tab')tabbing=true; if($('player').hidden||e.isComposing)return; const t=e.target, sheet=document.querySelector('#sheet:not([hidden]),.over:not([hidden])'), at=t.closest?.('button,summary,input,select,textarea');
+  const typing=at?.matches('select,textarea')||at?.matches('input')&&!['range','checkbox'].includes(at.type);
+  if(e.key==='Escape'&&sheet){sheet.querySelector('.shade,#shade').click();return}
+  if(typing||!$('wordsheet').hidden||at&&(tabbing||sheet||tab==='record'))return;
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)$('play').onclick();return}
+  if(sheet||busy||live||tab==='record'||!length||hand!==null||e.altKey)return;
+  if(e.metaKey||e.ctrlKey){if(e.key.toLowerCase()==='z'&&!e.shiftKey&&tapping===null&&past.length){e.preventDefault();undo()}return}
+  if(tapping!==null){if(e.key==='Enter'&&!e.repeat){e.preventDefault();$('tapnow').onclick()}return}
+  const f=KEYED[e.key.length>1?e.key:e.key.toLowerCase()]; if(!f||e.repeat&&(e.key==='l'||e.key==='s'))return; e.preventDefault(); f(e);
+});
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>log('kept on the phone')).catch(e=>log('keeping offline failed: '+e.message));

@@ -20,7 +20,7 @@ function readWords(text,old){
   return out;
 }
 function drawWords(){
-  if(tab!=='lyrics') tapping=null;
+  if(!onView('lyrics')) tapping=null;
   const w=words(), any=w.some(l=>l.a!==null), left=w.filter(l=>l.a===null).length; wasLine=-2;
   $('wordlist').replaceChildren(...w.map((l,i)=>el('button',{className:'line1'+(l.a===null?' untimed':''),textContent:l.text,onclick:()=>{if(tapping!==null||l.a===null||busy)return;letGo=0;const p=settings.loop;if(p&&(l.a<p[0]||l.a>=p[1]))settings.loop=null;land(l.a);follow1(true)}})));
   $('nowords').hidden=!!w.length; $('fixwords').textContent=w.length?'Correct the words':'Add words'; $('fixwords').disabled=song===EXAMPLE&&!w.length;
@@ -29,7 +29,7 @@ function drawWords(){
 }
 /* Marks the line being sung and keeps it in view, unless you've just scrolled somewhere yourself. */
 function follow1(force){
-  if(tab!=='lyrics'||!song) return; const w=words(), k=tapping!==null?tapping:lineAt(shown()), box=$('wordlist'), s=secs().length>1||song.sections?.length?called(here()):''; if($('wordsec').textContent!==s)$('wordsec').textContent=s;
+  if(!onView('lyrics')||!song) return; const w=words(), k=tapping!==null?tapping:lineAt(shown()), box=$('wordlist'), s=secs().length>1||song.sections?.length?called(here()):''; if($('wordsec').textContent!==s)$('wordsec').textContent=s;
   if(k===wasLine&&!force) return; wasLine=k;
   [...box.children].forEach((b,i)=>{b.classList.toggle('now',i===k);b.classList.toggle('past',i<k);b.ariaCurrent=i===k?'true':null});
   const l=settings.loop,on=k>=0&&l&&w[k].a!==null&&Math.abs(l[0]-w[k].a)<.01&&Math.abs(l[1]-lineEnd(k))<.01; press($('loopline'),on); $('loopline').disabled=!on&&k<0; for(const b of document.querySelectorAll('[data-late]'))b.disabled=k<0;

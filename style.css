@@ -80,3 +80,19 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--soft);font-s
 .name{touch-action:manipulation;-webkit-user-select:none;user-select:none}#parts>.binned{flex:none;margin-top:6px}
 .seg+.notes{margin-top:8px}
 .chips.held{display:flex;flex-wrap:wrap;margin-top:8px}.held .chip{min-height:44px;padding:0 14px}
+
+/* a MacBook-sized window: the song on the left, the words or the parts beside it */
+#keyhint{display:none}
+@media (min-width:900px) and (min-height:500px){
+#player{--side:max(12px,calc((100vw - 1320px)/2));max-width:none;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+.bar{grid-area:1/1/2/-1;padding-inline:calc(var(--side) + 4px)}#msg{grid-area:2/1/3/-1;margin-inline:calc(var(--side) + 16px)}
+#tab-song{grid-area:3/1;min-width:0;padding-left:calc(var(--side) + 16px)}#tab-parts,#tab-lyrics{grid-area:3/2;min-width:0;padding-right:calc(var(--side) + 16px)}#tab-record{grid-area:3/1/4/-1;width:100%;max-width:560px;justify-self:center}
+.near{height:clamp(120px,24vh,220px)}.whole{height:52px}#tab-song>.seg button{min-height:36px}#loops .row{margin-bottom:4px}#loops .row>button:first-child{min-height:42px}#loops .loop{height:32px}#loops .more{height:40px}#loops .loop.more{height:32px}#nudge button{height:36px}
+footer{grid-area:4/1/5/-1;flex-direction:row;align-items:center;justify-content:space-between;gap:24px;padding-inline:calc(var(--side) + 16px)}#deck{width:480px}#tabs{width:380px}#tabs [data-tab=song]{display:none}
+footer:has(#deck[hidden]){flex-direction:column}#recfoot{width:100%;max-width:528px}
+#sheet,.over{max-width:none}#sheet .card,.over .card{width:480px;align-self:center}#wordsheet{max-width:640px}
+}
+@media (min-width:900px) and (min-height:500px) and (hover:hover) and (pointer:fine){
+#keyhint{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}#keyhint span{white-space:nowrap}kbd{display:inline-block;font:inherit;font-size:12px;border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-right:4px;background:var(--raise);color:var(--ink)}
+}
+@media (max-height:680px){#keyhint{display:none!important}}
