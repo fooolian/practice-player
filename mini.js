@@ -2,7 +2,6 @@
 /* Songs that arrive by themselves. The Mini offers its finished songs at a private address only your own devices can reach; this looks
    there whenever the Songs page is showing. The address is kept on this phone, never in these files. A song you've removed doesn't
    come back by itself: it's listed with a Get button instead. */
-const kept=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 let mini=kept('mini'), had=kept('mini-had')||{}, far=[], fetching=false, reached=null, missed=0; // had: which version of each song this phone has been given
 const note=s=>{$('note').textContent=s}, onSongs=()=>!$('songs').hidden&&!document.hidden;
 const ask=(path,ms)=>fetch(mini+path,{signal:AbortSignal.timeout(ms),cache:'no-store',credentials:'omit'}).then(r=>{if(!r.ok)throw new Error('the Mini said '+r.status);return r});
@@ -10,7 +9,7 @@ let again=0;
 async function lookAtMini(tapped){
   if(!mini||fetching||!(tapped||onSongs())) return; fetching=true; clearTimeout(again);
   try{
-    const list=await(await ask('/songs',8000)).json(); await carry(list); const cleared=await letGoOf(list); const here=new Map((await allSongs()).map(s=>[s.id,s]));
+    const list=await(await ask('/songs',8000)).json(); await carryShelf(); await carry(list); const cleared=await letGoOf(list); const here=new Map((await allSongs()).map(s=>[s.id,s]));
     if(reached!==true)log('reached the Mini: '+list.length+' songs'); reached=true; missed=0;
     for(const s of list) if(here.get(s.id)?.size===s.size) had[s.id]=s.stamp; // added by hand earlier
     kept('mini-had',had); far=list.filter(s=>!here.has(s.id)&&had[s.id]); const fresh=list.filter(s=>had[s.id]!==s.stamp); let got=0;

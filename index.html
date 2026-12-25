@@ -18,12 +18,12 @@
 <main id="songs" class="screen">
   <div class="head"><h1>Songs</h1><span class="acts"><button id="removeall" class="link out" hidden>Remove all</button><button id="edit" class="link">Edit</button></span></div>
   <input id="find" type="search" placeholder="Find a song" aria-label="Find a song">
+  <div id="chips" role="group" aria-label="Playlists"></div>
+  <div class="seg" id="sorts" role="group" aria-label="Order"><button data-sort="new">Newest</button><button data-sort="az">A to Z</button><button data-sort="my">My order</button></div>
   <div id="list" class="grow"></div>
   <p id="note" class="soft" role="status"></p>
-  <div class="two"><label class="big go" id="addlabel">Add songs<input id="add" type="file" multiple></label><button id="newrec" class="big plainbig"><i class="reddot"></i>New recording</button></div>
-  <button id="mini" class="link quiet"></button>
-  <button id="copies" class="link quiet" hidden></button>
-  <button id="report" class="link quiet">Copy a report for Claude</button>
+  <div class="two" id="adds"><label class="big go" id="addlabel">Add songs<input id="add" type="file" multiple></label><button id="newrec" class="big plainbig"><i class="reddot"></i>New recording</button></div>
+  <div id="links"><button id="mini" class="link quiet"></button><button id="copies" class="link quiet" hidden></button><button id="report" class="link quiet">Copy a report for Claude</button></div>
 </main>
 
 <main id="player" class="screen" hidden>
@@ -147,6 +147,15 @@
   <div class="card" role="dialog" aria-label="Takes on the Mini"><div class="head small"><h2>Takes on the Mini</h2><button id="copydone" class="link">Done</button></div><div id="copyrows" class="recpane"></div></div>
 </div>
 
+<div id="listsheet" class="over" hidden>
+  <button class="shade" id="listshade" aria-label="Close"></button>
+  <div class="card" role="dialog" aria-label="Playlist"><div class="head small"><h2 id="listtitle"></h2><button id="listdone" class="link">Done</button></div>
+    <label class="field"><span class="soft">Name</span><input id="listname" type="text" maxlength="40" placeholder="Name it" autocomplete="off" enterkeyhint="done"></label>
+    <div id="listpicks"></div>
+    <p id="listaway" class="soft" hidden></p>
+    <button id="listdel" class="btn out">Delete this playlist</button></div>
+</div>
+
 <div id="wordsheet" class="screen" role="dialog" aria-label="The words" hidden>
   <div class="head small"><button id="wordcancel" class="link">Cancel</button><h2>Words</h2><button id="wordsave" class="link">Save</button></div>
   <textarea id="wordtext" class="grow" aria-label="The words, one line each" placeholder="Paste or type the words, one line each"></textarea>
@@ -162,6 +171,7 @@
 <script src="app.js"></script>
 <script src="takes.js"></script>
 <script src="record.js"></script>
+<script src="songs.js"></script>
 <script src="lyrics.js"></script>
 <script src="export.js"></script>
 <script src="mini.js"></script>

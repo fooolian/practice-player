@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='22', $=id=>document.getElementById(id);
+const VERSION='23', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -8,27 +8,14 @@ const press=(b,on)=>b.setAttribute('aria-pressed',String(!!on));
 /* A MacBook-sized window shows the song on the left and the words, or the parts, beside it. onView: is that tab on the screen? On the phone, only the one you're on. */
 const wide=matchMedia('(min-width:900px) and (min-height:500px)'), mouse=matchMedia('(hover:hover) and (pointer:fine)');
 const onView=t=>t===tab||wide.matches&&tab!=='record'&&(t==='song'||t==='lyrics'&&tab==='song');
-let song=null, my=null, peaks=[], tab='song', list='sections', mode='vol', from=null, busy=false, wanted=false, editing=false;
+let song=null, my=null, peaks=[], tab='song', list='sections', mode='vol', from=null, busy=false, wanted=false;
 // my: what you've set for this song. {speed,semis,pos,snap,climb,loops:[{name,a,b}],sections:[{a,name}] once you've changed the Mini's guess,mix:{Drums:{vol,pan,off}},solo,also:[parts added to the solo],bpm,key}
 log(`--- opened, ${navigator.standalone||matchMedia('(display-mode: standalone)').matches?'from the Home Screen':'in a browser'}, ${navigator.onLine?'online':'no signal'}, v${VERSION}`);
 
-/* ---- songs ---- */
-async function drawSongs(){
-  const sung=(await allTakes().catch(()=>[])).filter(t=>!t.binned), all=(await allSongs().catch(e=>{log('store: '+e.message);return []})).sort((a,b)=>a.title.localeCompare(b.title)), q=$('find').value.trim().toLowerCase();
-  const rows=[...all,EXAMPLE].filter(s=>!q||(s.title+' '+(s.artist||'')).toLowerCase().includes(q));
-  $('list').replaceChildren(...rows.map(s=>{
-    const m=s.my||{}, n=m.loops?.length, k=sung.filter(t=>t.song===s.id).length, tk=k?k+(k>1?' takes':' take'):'', open=el('button',{onclick:()=>openSong(s)},el('b',{textContent:s.title}),
-      el('span',{className:'soft',textContent:(s.own?['Your recording',mmss(s.seconds||0),tk]:[s.artist,keyName(m.key??s.key,s.minor),Math.round(m.bpm??s.bpm)+' bpm',n?n+(n>1?' loops':' loop'):'',tk]).filter(Boolean).join(' · ')}));
-    const row=el('div',{className:'row'},open);
-    if(editing&&s!==EXAMPLE) row.append(el('button',{className:'out',textContent:'Remove',onclick:async()=>{if(confirm(s.own?`Delete “${s.title}”${k?` and its ${tk}`:''}? ${mini&&copyOn&&k&&sung.every(t=>t.song!==s.id||takeSent[t.id])?'The Mini keeps its copy for 30 days.':'There’s no other copy, so this can’t be undone.'}`:`Remove “${s.title}” from this phone? Its loops go too. The Mini keeps the song.${k?` Your ${tk} stay on this phone, and are there again if you get the song back.`:''}`)){await removeSong(s.id);if(s.own)for(const t of (await allTakes()).filter(t=>t.song===s.id)){forgotten(t.id);await deleteTake(t.id)}drawSongs();copySoon(500)}}}));
-    return row}),...(q?[]:far.map(farRow)));
-  $('edit').hidden=!all.length; $('edit').textContent=editing?'Done':'Edit'; $('removeall').hidden=!editing||!all.some(s=>!s.own)||!!q;
-  if(!rows.length) $('list').append(el('p',{className:'soft',textContent:'No song of that name.'}));
-}
-$('find').oninput=drawSongs; $('edit').onclick=()=>{editing=!editing;drawSongs()};
+/* ---- songs: adding and removing them (the page itself is songs.js) ---- */
 $('removeall').onclick=async()=>{
   const got=(await allSongs()).filter(s=>!s.own), n=got.length; if(!n||!confirm(`Remove ${n>1?`all ${n} songs`:'your song'} from this phone? ${n>1?'Their':'Its'} loops and settings go too. The Mini keeps the ${n>1?'songs':'song'}. Anything you’ve recorded stays.`)) return;
-  try{for(const s of got)await removeSong(s.id);editing=false;$('note').textContent='All removed.';log(n+' songs removed')}catch(e){$('note').textContent='Couldn’t remove them: '+e.message} drawSongs();
+  try{for(const s of got)await removeSong(s.id);stopEditing();$('note').textContent='All removed.';log(n+' songs removed')}catch(e){$('note').textContent='Couldn’t remove them: '+e.message} drawSongs();
 };
 $('add').onchange=async e=>{
   const files=[...e.target.files]; let ok=0,bad=''; if(!files.length) return;
@@ -38,7 +25,7 @@ $('add').onchange=async e=>{
 };
 $('report').onclick=async()=>{
   const est=await navigator.storage?.estimate?.().catch(()=>null), kept=await navigator.storage?.persisted?.().catch(()=>null);
-  const t=['Groovefool report, v'+VERSION,navigator.userAgent,est?`Storage: ${Math.round(est.usage/1e6)} MB used of ${Math.round(est.quota/1e6)} MB, ${kept?'kept':'may be cleared'}`:'',`Recording: ${lateWords()}. Takes: ${(await allTakes().catch(()=>[])).map(t=>`${t.part} ${t.n} ${(t.b-t.a).toFixed(1)}s at ${t.speed}%${t.semis?' key '+t.semis:''}, late ${t.late}, nudge ${t.nudge}, vol ${t.vol}${t.used?', used':''}${t.binned?', binned':''}`).join('; ')||'none'}`,'',...mem].join('\n');
+  const t=['Groovefool report, v'+VERSION,navigator.userAgent,est?`Storage: ${Math.round(est.usage/1e6)} MB used of ${Math.round(est.quota/1e6)} MB, ${kept?'kept':'may be cleared'}`:'',`${shelfWords()}. Recording: ${lateWords()}. Takes: ${(await allTakes().catch(()=>[])).map(t=>`${t.part} ${t.n} ${(t.b-t.a).toFixed(1)}s at ${t.speed}%${t.semis?' key '+t.semis:''}, late ${t.late}, nudge ${t.nudge}, vol ${t.vol}${t.used?', used':''}${t.binned?', binned':''}`).join('; ')||'none'}`,'',...mem].join('\n');
   try{await navigator.clipboard.writeText(t);$('note').textContent='Copied. Paste it into Groovefool’s Code session.'}catch(e){$('note').textContent='Couldn’t copy. Try once more.'}
 };
 
@@ -46,7 +33,7 @@ $('report').onclick=async()=>{
 const say=s=>{$('msg').textContent=s;$('msg').hidden=!s};
 let turn=0;
 async function openSong(s,at,andPlay){
-  const mine=++turn; busy=true; wanted=!!andPlay; hand=null; fine=null; const old=stopSound(); const c=startSound(); // both inside the tap
+  opened(s); const mine=++turn; busy=true; wanted=!!andPlay; hand=null; fine=null; const old=stopSound(); const c=startSound(); // both inside the tap
   if(song!==s&&song?.id!==s.id){recPart=s.own?NEW:null;recName=null} song=s; my=Object.assign({speed:100,semis:0,pos:0,snap:true,climb:false,loops:[],mix:{},solo:null},s.my); my.loops=my.loops||[]; from=null; tapping=null; entered=-1; pull=null; past=[]; lost=null; dated(my); snap=things(my);
   settings.speed=my.speed; settings.semis=my.semis; settings.loop=null; pos=at??my.pos??0; length=s.seconds; peaks=[]; lanes=[];
   $('songs').hidden=true; $('player').hidden=false; say('Opening…'); parts=[]; takes=[]; if(!live)leaveTake(); draw();

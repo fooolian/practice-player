@@ -3,6 +3,7 @@
    A song file is: "PRSONG01", the length of the details (4 bytes), the details as JSON, then short FLAC pieces one after another. */
 const RATE=44100;
 let db=null;
+const kept=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}; // small things, kept on this device outside the song store
 const wait=r=>new Promise((yes,no)=>{r.onsuccess=()=>yes(r.result);r.onerror=()=>no(r.error)});
 async function openStore(){
   if(db) return db;
