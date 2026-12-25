@@ -48,7 +48,7 @@
   </section>
 
   <section id="tab-parts" class="grow pane" hidden>
-    <div class="seg"><button data-mode="vol">Volume</button><button data-mode="pan">Pan</button><button data-mode="when">Timeline</button><button data-mode="takes">Takes</button></div>
+    <div class="seg"><button data-mode="vol">Volume</button><button data-mode="pan">Pan</button><button data-mode="when">Timeline</button><button data-mode="takes">Takes</button><button data-mode="sound">Sound</button></div>
     <div id="parts" class="grow"></div>
     <div class="behind" id="behind" hidden><span class="soft">The rest</span><div class="seg"><button data-behind="silent">Silent</button><button data-behind="low">Low</button><button data-behind="mid">Mid</button></div></div>
     <button id="mypart" class="btn" hidden><i class="reddot"></i>Add a part of my own</button>
@@ -145,6 +145,11 @@
   <div class="card" role="dialog" aria-label="Takes"><div class="head small"><h2 id="taketitle"></h2><button id="takedone" class="link">Done</button></div><div id="takerows" class="recpane"></div></div>
 </div>
 
+<div id="tonesheet" class="over" hidden>
+  <button class="shade" id="toneshade" aria-label="Close"></button>
+  <div class="card" role="dialog" aria-label="Sound"><div class="head small"><h2 id="tonetitle"></h2><button id="tonedone" class="link">Done</button></div><div id="tonerows" class="recpane"></div></div>
+</div>
+
 <div id="copysheet" class="over" hidden>
   <button class="shade" id="copyshade" aria-label="Close"></button>
   <div class="card" role="dialog" aria-label="Takes on the Mini"><div class="head small"><h2>Takes on the Mini</h2><button id="copydone" class="link">Done</button></div><div id="copyrows" class="recpane"></div></div>
@@ -169,11 +174,13 @@
 <script src="SignalsmithStretch.js"></script>
 <script src="tune.js"></script>
 <script src="store.js"></script>
+<script src="room.js"></script>
 <script src="sound.js"></script>
 <script src="measure.js"></script>
 <script src="app.js"></script>
 <script src="takes.js"></script>
 <script src="record.js"></script>
+<script src="shape.js"></script>
 <script src="songs.js"></script>
 <script src="lyrics.js"></script>
 <script src="export.js"></script>

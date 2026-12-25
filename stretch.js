@@ -4,7 +4,7 @@ let Processor=null;
 self.sampleRate=44100; self.currentTime=0;
 self.AudioWorkletProcessor=class{constructor(){const p={onmessage:null,out:null,postMessage(d){p.out?.(d)}};this.port=p}};
 self.registerProcessor=(name,cls)=>{Processor=cls};
-importScripts('SignalsmithStretch.js');
+importScripts('SignalsmithStretch.js','room.js');
 /* Changing speed or key makes some peaks taller than a file can hold. Like the player's own limiter, this turns down only those moments:
    it looks 6 thousandths of a second ahead, eases down, and comes back up over about 80. */
 function limiter(top=.98,N=256,back=1-Math.exp(-1/(.08*44100))){
@@ -15,19 +15,21 @@ function limiter(top=.98,N=256,back=1-Math.exp(-1/(.08*44100))){
     held=least<held?least:held+(least-held)*back; sum+=held-ease[at]; ease[at]=held; n++; at=(at+1)%N; const v=Math.min(1,sum/N); out[0]=L[at]*v; out[1]=R[at]*v};
 }
 onmessage=async e=>{
-  const {channels,rate,speed,semitones}=e.data;
+  const {channels,rate,speed,semitones,room}=e.data, C=channels.length; // room: a third channel holds what goes to the reverb, at half size. The room itself is added here, after the change of speed, as when playing
   try{
-    self.sampleRate=rate; const node=new Processor({numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2]});
+    self.sampleRate=rate; const node=new Processor({numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[C]});
     await new Promise(r=>{node.port.out=d=>{if(d[0]==='ready')r()}}); node.port.out=null;
-    const send=(...d)=>node.port.onmessage({data:[0,...d]}), total=Math.round(channels[0].length/speed);
+    const send=(...d)=>node.port.onmessage({data:[0,...d]}), hall=room?Room.answer(room):null, total=Math.round(channels[0].length/speed)+(hall?.tail||0);
     send('configure',{blockMs:120,intervalMs:30}); send('addBuffers',channels);
     send('schedule',{active:true,input:0,output:node.outputLatencySeconds,rate:speed,semitones});
     const B=128, N=256, skip=Math.round(node.inputLatencySeconds*rate)+N-1, all=total+skip; // the engine's own lateness (60 ms at every speed, measured) and the limiter's, left off the front
-    const BIG=B*4096, block=[new Float32Array(B),new Float32Array(B)], two=new Float32Array(2), limit=limiter(.98,N); let y=null, at=0, made=0;
-    for(let i=0;i<all;i+=B){
-      self.currentTime=i/rate; block[0].fill(0); block[1].fill(0); node.process([[]],[block],{});
-      for(let k=0;k<B;k++){
-        limit(block[0][k],block[1][k],two); if(i+k<skip||made>=total) continue; made++;
+    const BIG=B*4096, block=channels.map(()=>new Float32Array(B)), two=new Float32Array(2), limit=limiter(.98,N); let y=null, at=0, made=0;
+    const LONG=hall?B*1024:B, held=channels.map(()=>new Float32Array(LONG));
+    for(let i=0;i<all;i+=LONG){
+      for(let j=0;j<LONG;j+=B){self.currentTime=(i+j)/rate; for(const x of block)x.fill(0); node.process([[]],[block],{}); block.forEach((x,c)=>held[c].set(x,j))}
+      if(hall){const [l,r]=hall.push(held[2].map(v=>v*2));for(let k=0;k<LONG;k++){held[0][k]+=l[k];held[1][k]+=r[k]}}
+      for(let k=0;k<LONG;k++){
+        limit(held[0][k],held[1][k],two); if(i+k<skip||made>=total) continue; made++;
         if(!y){y=new Int16Array(Math.min(BIG,total-made+1)*2);at=0}
         y[at++]=Math.max(-32768,Math.min(32767,Math.round(two[0]*32768))); y[at++]=Math.max(-32768,Math.min(32767,Math.round(two[1]*32768)));
         if(at===y.length){postMessage({piece:y,done:made/total},[y.buffer]);y=null}

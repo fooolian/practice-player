@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='25', $=id=>document.getElementById(id);
+const VERSION='26', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -9,7 +9,7 @@ const press=(b,on)=>b.setAttribute('aria-pressed',String(!!on));
 const wide=matchMedia('(min-width:900px) and (min-height:500px)'), mouse=matchMedia('(hover:hover) and (pointer:fine)');
 const onView=t=>t===tab||wide.matches&&tab!=='record'&&(t==='song'||t==='lyrics'&&tab==='song');
 let song=null, my=null, peaks=[], tab='song', list='sections', mode='vol', from=null, busy=false, wanted=false;
-// my: what you've set for this song. {speed,semis,pos,snap,climb,loops:[{name,a,b}],sections:[{a,name}] once you've changed the Mini's guess,mix:{Drums:{vol,pan,off}},solo,also:[parts added to the solo],bpm,key}
+// my: what you've set for this song. {speed,semis,pos,snap,climb,loops:[{name,a,b}],sections:[{a,name}] once you've changed the Mini's guess,mix:{Drums:{vol,pan,off,tone,mine}} (tone and mine: shape.js),solo,also:[parts added to the solo],bpm,key}
 log(`--- opened, ${navigator.standalone||matchMedia('(display-mode: standalone)').matches?'from the Home Screen':'in a browser'}, ${navigator.onLine?'online':'no signal'}, v${VERSION}`);
 
 /* ---- songs: adding and removing them (the page itself is songs.js) ---- */
@@ -53,7 +53,7 @@ function keep(){if(!song||song===EXAMPLE)return;clearTimeout(saving);const s=son
    Where you are in the song, and what's solo, stay on each device. */
 const CARRIED={speed:100,semis:0,snap:true,climb:false,loops:[],sections:undefined,lyrics:undefined,mix:{},bpm:undefined,key:undefined,names:{}};
 let snap={};
-const carried=(m,k)=>k==='mix'?Object.fromEntries(Object.entries(m.mix||{}).filter(([,v])=>v.vol||v.off||v.pan)):m[k]===undefined?CARRIED[k]:m[k]; // untouched parts don't count as a change
+const carried=(m,k)=>k==='mix'?Object.fromEntries(Object.entries(m.mix||{}).filter(([,v])=>v.vol||v.off||v.pan||v.tone||v.mine||v.size)):m[k]===undefined?CARRIED[k]:m[k]; // untouched parts don't count as a change
 const things=m=>Object.fromEntries(Object.keys(CARRIED).map(k=>[k,JSON.stringify(carried(m,k))]));
 function dated(m){if(m.when)return;m.when={};const t=things(m);for(const k in CARRIED)if(t[k]!==JSON.stringify(CARRIED[k])){m.when[k]=1;m.dirty=true}} // changes from before version 14: older than anything newer
 function noticeChanges(){const t=things(my);let any=false;for(const k in t)if(t[k]!==snap[k]){my.when[k]=Date.now();any=true}snap=t;if(any){my.dirty=true;carrySoon()}}
@@ -296,13 +296,14 @@ function join(n){const l=[my.solo,...(my.also||[])];const now=l.includes(n)?l.fi
 function level(n){const m=mix(n),alone=heard(n),solo=my.solo&&!(live&&my.solo===live.part&&!my.also?.length),on=plain||(solo?alone||behind&&!m.off:!m.off);return {vol:!on?0:plain?1:m.vol<=-40?0:10**((m.vol+(solo&&!alone?behind:0))/20),pan:(plain?home(n):m.pan)/100}}
 function mixNow(){
   if(!ctx) return; const set=({g,pan},vol,l)=>{g.gain.setTargetAtTime(vol,ctx.currentTime,.015);pan.pan.setTargetAtTime(l.pan,ctx.currentTime,.015)};
-  lanes.forEach((o,i)=>{const l=level(parts[i]);set(o,live?.part===parts[i]?guideLevel():l.vol,l)});
-  for(const s of slots) if(s.part){const l=level(s.part);set(s,plain||live?.part===s.part||reviewing(s.part)==='orig'?0:l.vol*s.gain*10**((s.take.vol<=-40?-200:s.take.vol)/20),l)}
+  lanes.forEach((o,i)=>{const l=level(parts[i]);set(o,live?.part===parts[i]?guideLevel():l.vol,l);setTone(o,toneNow(parts[i]))});
+  for(const s of slots) if(!s.part)setTone(s,null);else{const l=level(s.part);set(s,plain||live?.part===s.part||reviewing(s.part)==='orig'?0:l.vol*s.gain*10**((s.take.vol<=-40?-200:s.take.vol)/20),l);setTone(s,toneNow(s.part,true))}
+  setHall(roomSize());
   masks();
 }
 function mixed(redraw=true){mixNow();keep();if(redraw)drawParts()}
 function drawParts(){
-  document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); document.querySelectorAll('[data-behind]').forEach(b=>press(b,b.dataset.behind===rest)); drawLevel(); $('behind').hidden=!my.solo; $('calm').hidden=!!my.solo||mode==='takes'; $('original').hidden=!theirs.length; $('mypart').hidden=mode!=='takes'; if(mode==='takes'){$('behind').hidden=true;$('parts').replaceChildren(...parts.map(takeRow),...undoRow());return}
+  document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); document.querySelectorAll('[data-behind]').forEach(b=>press(b,b.dataset.behind===rest)); drawLevel(); $('behind').hidden=!my.solo; $('calm').hidden=!!my.solo||mode==='takes'; $('original').hidden=!theirs.length; $('mypart').hidden=mode!=='takes'; if(mode==='sound'){$('parts').replaceChildren(...parts.map(toneRow));return} if(mode==='takes'){$('behind').hidden=true;$('parts').replaceChildren(...parts.map(takeRow),...undoRow());return}
   const pan=mode==='pan', when=mode==='when', reads=m=>pan?(m.pan?(m.pan<0?'L ':'R ')+Math.abs(m.pan):'0'):m.vol<=-40?'Off':sign(m.vol)+' dB';
   $('parts').replaceChildren(...parts.map(n=>{
     const m=mix(n),low=!plain&&my.solo&&!heard(n)&&behind&&!m.off,on=plain||(my.solo?heard(n)||low:!m.off),read=el('button',{className:'read num',textContent:reads(m),ariaLabel:`Put ${n} back`,onclick:()=>{plain=false;m[mode]=pan?home(n):0;mixed()}});
@@ -380,7 +381,7 @@ function draw(){
   if(!song) return; $('title').textContent=song.title;
   for(const t of ['song','parts','lyrics','record']) $('tab-'+t).hidden=!onView(t); $('deck').hidden=tab==='record'; drawRecord(); document.querySelectorAll('[data-tab]').forEach(b=>press(b,b.dataset.tab===tab||wide.matches&&tab==='song'&&b.dataset.tab==='lyrics'));
   $('play').setAttribute('aria-label',wanted?'Starting when the song has opened. Tap to cancel':playing?'Pause':'Play'); $('playshape').setAttribute('d',playing||wanted?'M8 5h6v24H8zM20 5h6v24h-6z':'M10 4.500v25L30 17z'); $('play').classList.toggle('soon',busy&&wanted);
-  drawLoops(); drawParts(); drawWords(); drawSpeed(); tick();
+  tonePlay(); drawLoops(); drawParts(); drawWords(); drawSpeed(); tick();
 }
 wide.addEventListener('change',()=>{if(song&&!$('player').hidden)draw()});
 

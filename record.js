@@ -310,9 +310,9 @@ const segs=(label,list,now,pick)=>{const d=el('div',{className:'seg',role:'group
 const field=(label,...x)=>el('div',{className:'field'},el('span',{className:'soft',textContent:label}),...x);
 const flip=(on,fn,label)=>{const b=el('button',{className:'btn',textContent:on?'On':'Off',ariaLabel:label,onclick:fn});press(b,on);return b};
 /* A slider with − and + beside it. Two quick taps put it back, like every other slider. */
-function fader(label,lo,hi,home,get,set,read=v=>v<=-40?'Off':sign(v)+' dB'){
+function fader(label,lo,hi,home,get,set,read=v=>v<=-40?'Off':sign(v)+' dB',by=1){
   const out=el('span',{className:'num'}), s=el('input',{type:'range',min:lo,max:hi,step:1,ariaLabel:label}), show=()=>{s.value=get();out.textContent=read(get())}, to=v=>{set(Math.max(lo,Math.min(hi,v)));show()};
-  s.home=home; s.oninput=()=>to(+s.value); show(); return el('div',{className:'fader'},el('button',{className:'btn',textContent:'−',ariaLabel:label+' down',onclick:()=>to(get()-1)}),s,el('button',{className:'btn',textContent:'+',ariaLabel:label+' up',onclick:()=>to(get()+1)}),out);
+  s.home=home; s.oninput=()=>to(+s.value); show(); return el('div',{className:'fader'},el('button',{className:'btn',textContent:'−',ariaLabel:label+' down',onclick:()=>to(get()-by)}),s,el('button',{className:'btn',textContent:'+',ariaLabel:label+' up',onclick:()=>to(get()+by)}),out);
 }
 /* Names for a new part. One the song already has becomes "My bass". */
 function nameChips(){
@@ -356,6 +356,7 @@ function drawRecord(){
     $('recdone').replaceChildren(el('div',{},el('div',{className:'head'},el('h2',{textContent:`${partLabel(t.part)}, take ${t.n}`}),...(own?[el('button',{className:'link',textContent:'Rename',onclick:async()=>{await renamePart(t.part);draw()}})]:[])),el('span',{className:'soft',textContent:t.raw?'Not saved':!own?'Kept, and playing in place of the original':old?`Kept. It plays instead of take ${old.n}, which is kept too.`:'Kept, and added to the song'}),...(old?[el('button',{className:'link',textContent:`Use take ${old.n} instead`,onclick:async()=>{if(playing)await go(false);leaveTake();await useTake(old.part,old);draw()}})]:[])),el('canvas',{id:'donewave'}),
       field('Listen to',segs('Listen to',own?[['mine','My take'],['orig','Without it']]:[['mine','My take'],['orig','Original'],['both','Both']],review.hear,k=>{review.hear=k;mixNow();drawRecord()})),
       field('Timing, if it needs it',nudgeRow(t)), field('Your volume (0 dB matches the song)',fader('Your volume',-40,12,0,()=>t.vol,v=>{t.vol=v;mixNow();clearTimeout(volSave);volSave=setTimeout(()=>saveTake(t),300)})),
+      toneLine(t.part),
       el('span',{className:'soft',textContent:own||t.a<=.01&&t.b>=length-.05?`It covers ${fmt(t)}.`:`It covers ${fmt(t)}. The song’s own ${partLabel(t.part).toLowerCase()} carries on everywhere else.`}));
     const playB=el('button',{id:'recplay',className:'playbtn',ariaLabel:playing?'Pause':'Play',onclick:()=>$('play').onclick()}); playB.innerHTML=`<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="${playing?'M8 5h6v24H8zM20 5h6v24h-6z':'M10 4.500v25L30 17z'}"/></svg>`;
     foot(...(own?[el('button',{id:'recnext',className:'big go',onclick:async()=>{if(playing)await go(false);leaveTake();recPart=NEW;recName=null;if(song.own)recRange='all';draw();$('recready').scrollTop=0}},'Add another part')]:[]),el('div',{className:'threes'},el('button',{id:'recbin',className:'btn out',textContent:'Bin it',onclick:async()=>{if(playing)await go(false);leaveTake();await binTake(t);draw()}}),playB,el('button',{id:'recagain',className:'btn',onclick:()=>sameAgain(t)},reddot(),el('span',{textContent:own?t.part+' again':'Again'})))); pictures();

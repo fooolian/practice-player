@@ -88,6 +88,8 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--soft);font-s
 .pair{display:flex;gap:8px;flex:none}.notes .btn{padding:0;min-height:52px}.notes .btn[aria-pressed=true]{background:var(--tint);border-color:var(--go);color:var(--ink)}.btn.sounding{box-shadow:0 0 0 2px var(--go)}.recpane .notes small{font-size:11px;line-height:1}
 .name{touch-action:manipulation;-webkit-user-select:none;user-select:none}#parts>.binned{flex:none;margin-top:6px}
 .seg+.notes{margin-top:8px}
+/* low, mid, high and reverb */
+.part.toned{grid-template-columns:102px minmax(0,1fr) 52px}.toneset{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px 4px 12px;font-size:14px;font-weight:400;line-height:1.25;text-align:left}.toneset svg{flex:none}.toneset span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.tone{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;gap:6px;font-size:16px}#tonerows{gap:12px}.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.trio .btn{padding:0 4px}@media (max-width:389px){#tab-parts .seg:first-child button{font-size:14px;letter-spacing:-.01em}}
 .chips.held{display:flex;flex-wrap:wrap;margin-top:8px}.held .chip{min-height:44px;padding:0 14px}
 
 /* a MacBook-sized window: the song on the left, the words or the parts beside it */
