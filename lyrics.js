@@ -6,8 +6,17 @@
 const words=()=>my?.lyrics||song?.lyrics||[], myWords=()=>my.lyrics??=words().map(({a,text})=>({a,text}));
 const lineAt=t=>{const w=words();let k=-1;for(let i=0;i<w.length;i++)if(w[i].a!==null&&w[i].a<=t+.03)k=i;return k};
 const lineEnd=i=>{const w=words();for(let k=i+1;k<w.length;k++)if(w[k].a!==null)return w[k].a;return length};
-/* Where you are, for lighting lines and words. Just before the end of a loop, what comes after it doesn't light. */
-const singing=()=>{const t=shown(),l=settings.loop;return l&&t<l[1]?Math.min(t,l[1]-.04):t};
+/* Where you are, for lighting lines and words: 'ahead' seconds in front of the sound (behind it, if less than 0), as you hear it, so it feels the same at any speed.
+   Set under the three dots, kept on this device, the same for every song. Only the lighting uses it: no line or word time changes. Paused, or while sliding, it's exactly where you are.
+   After a jump, lighting late never shows what came before the spot you jumped to. In a loop, what comes after the loop never lights: going round, its start lights instead. */
+let ahead=.1, began=0, lastSung={p:0,at:0}; {const v=parseFloat(localStorage.getItem('words-ahead')); if(Math.abs(v)<=.5) ahead=v}
+function singing(){
+  const p=shown(), l=settings.loop, inside=l&&p<l[1], at=performance.now(), still=!playing||hand!==null;
+  if(still||Math.abs(p-lastSung.p-(at-lastSung.at)*settings.speed/1e5)>.15) began=p; lastSung={p,at};
+  const t=still?p:Math.max(began,p+(ahead+.03)*settings.speed/100-.03); // .03: what lineAt and lightWord add, for the time drawing takes
+  if(!inside||t<l[1]-.03) return t;
+  return still||ahead<=0?Math.min(t,l[1]-.04):l[0]+Math.max(0,t-l[1])%(l[1]-l[0]);
+}
 let tapping=null, wasLine=-2, letGo=0; // tapping: the next line to time, while tapping along. letGo: when you last scrolled by hand
 /* Text in, lines out. Understands "[00:12.50] words" too. A line you didn't change keeps its time. */
 function readWords(text,old){
@@ -68,10 +77,13 @@ function lightWord(){
   pieces.forEach((g,i)=>{g.e.className=i<n?'sung':i===n?'on':''});
 }
 /* Words go by too fast for the ordinary 12 looks a second. */
-(function light(){requestAnimationFrame(light);if(!playing||hand!==null||tapping!==null||document.hidden||!song||$('player').hidden||!onView('lyrics')||!song.lyrics?.some(l=>l.w))return;follow();if(lineAt(singing())!==wasLine)follow1();else lightWord()})();
+(function light(){requestAnimationFrame(light);if(!playing||hand!==null||tapping!==null||document.hidden||!song||$('player').hidden||!onView('lyrics')||!words().length)return;follow();if(lineAt(singing())!==wasLine)follow1();else lightWord()})();
 for(const e of ['touchmove','wheel']) $('wordlist').addEventListener(e,()=>{letGo=Date.now()},{passive:true});
-$('loopline').onclick=()=>{const k=lineAt(shown());if($('loopline').ariaPressed==='true'){$('loopoff').onclick()}else if(k>=0){from=null;pos=words()[k].a;settings.loop=[pos,lineEnd(k)];change({active:playing,input:pos});my.pos=pos;keep()}draw()};
-document.querySelectorAll('[data-late]').forEach(b=>b.onclick=()=>{const k=lineAt(shown());if(k<0)return;const w=myWords(),lo=k?(w[k-1].a??0)+.1:0,was=[w[k].a,lineEnd(k)],l=settings.loop;w[k].a=Math.max(lo,Math.min(lineEnd(k)-.1,w[k].a+ +b.dataset.late));if(l&&Math.abs(l[0]-was[0])<.01)settings.loop=[w[k].a,l[1]];keep();land(w[k].a);follow1(true)});
+$('loopline').onclick=()=>{const k=lineAt(singing());if($('loopline').ariaPressed==='true'){$('loopoff').onclick()}else if(k>=0){from=null;pos=words()[k].a;settings.loop=[pos,lineEnd(k)];change({active:playing,input:pos});my.pos=pos;keep()}draw()};
+document.querySelectorAll('[data-late]').forEach(b=>b.onclick=()=>{const k=lineAt(singing());if(k<0)return;const w=myWords(),lo=k?(w[k-1].a??0)+.1:0,was=[w[k].a,lineEnd(k)],l=settings.loop;w[k].a=Math.max(lo,Math.min(lineEnd(k)-.1,w[k].a+ +b.dataset.late));if(l&&Math.abs(l[0]-was[0])<.01)settings.loop=[w[k].a,l[1]];keep();land(w[k].a);follow1(true)});
+/* When the words light: under the three dots. Earlier is to the left. */
+const drawAhead=()=>{const n=Math.round(ahead*100);$('setahead').value=-n;$('isahead').textContent=n?(Math.abs(n)/100).toFixed(2)+' s '+(n>0?'early':'late'):'On time'};
+$('setahead').home=-10; $('setahead').oninput=()=>{ahead=-$('setahead').value/100;localStorage.setItem('words-ahead',ahead);drawAhead();if(song&&!$('player').hidden)follow1(true)}; drawAhead();
 /* Correcting the words */
 $('fixwords').onclick=()=>{const t=words().map(l=>l.text).join('\n');$('wordtext').value=t;$('wordback').hidden=!song.lyrics?.length||!my.lyrics;$('wordsheet').hidden=false;$('wordtext').scrollTop=0};
 $('wordcancel').onclick=()=>{$('wordsheet').hidden=true};

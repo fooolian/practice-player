@@ -108,3 +108,4 @@ footer:has(#deck[hidden]){flex-direction:column}#recfoot{width:100%;max-width:52
 #keyhint{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}#keyhint span{white-space:nowrap}kbd{display:inline-block;font:inherit;font-size:12px;border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-right:4px;background:var(--raise);color:var(--ink)}
 }
 @media (max-height:680px){#keyhint{display:none!important}}
+label.behind:has(#setahead)>span{width:auto}label.behind #isahead{width:82px}
