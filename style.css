@@ -85,12 +85,12 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--soft);font-s
 #takerows .take>button:first-child{padding:8px 0}.fader>span{white-space:nowrap}.name{gap:6px;padding:0 6px}.name b{letter-spacing:-.01em}
 .part.steps{grid-template-columns:92px 1fr 48px 46px;gap:6px}.stepper{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;align-items:center}.step{min-height:46px;font-size:22px;color:var(--ink);touch-action:manipulation}
 .names{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}.names .chip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px}#recagain span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recagain{min-width:0}
-.pair{display:flex;gap:8px;flex:none}.notes .btn{padding:0;min-height:52px}.notes .btn[aria-pressed=true]{background:var(--tint);border-color:var(--go);color:var(--ink)}.btn.sounding{box-shadow:0 0 0 2px var(--go)}.recpane .notes small{font-size:11px;line-height:1}
+.pair{display:flex;gap:8px;flex:none}.btn.sounding{box-shadow:0 0 0 2px var(--go)}
 .name{touch-action:manipulation;-webkit-user-select:none;user-select:none}#parts>.binned{flex:none;margin-top:6px}
-.seg+.notes{margin-top:8px}
+
 /* low, mid, high and reverb */
 .part.toned{grid-template-columns:102px minmax(0,1fr) 52px}.toneset{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px 4px 12px;font-size:14px;font-weight:400;line-height:1.25;text-align:left}.toneset svg{flex:none}.toneset span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.tone{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;gap:6px;font-size:16px}#tonerows{gap:12px}.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.trio .btn{padding:0 4px}@media (max-width:389px){#tab-parts .seg:first-child button{font-size:14px;letter-spacing:-.01em}}
-.chips.held{display:flex;flex-wrap:wrap;margin-top:8px}.held .chip{min-height:44px;padding:0 14px}
+
 
 /* a MacBook-sized window: the song on the left, the words or the parts beside it */
 #keyhint{display:none}
@@ -126,3 +126,20 @@ label.behind:has(#setahead)>span{width:auto}label.behind #isahead{width:82px}
 @media (hover:none),(pointer:coarse){#ednames kbd{display:none}}
 @media (max-height:500px){#editor{gap:5px}.edrow .btn,.edbar .btn{min-height:34px;padding:0 9px;font-size:14px}.edrow{min-height:34px;overflow-x:auto;scrollbar-width:none}.edbar .link{min-height:34px}#edstrip{height:16px}.edfoot{font-size:13px}}
 @media (min-width:640px) and (max-height:499px){#edopen{order:-1}}
+/* ---- Sound: the simple sheet, and the big pages that take the whole screen ---- */
+#tonesheet .acts{display:flex;align-items:center;gap:14px}#tonesheet .acts .btn{min-height:38px;padding:0 14px}#tonepages,#tonerows{display:flex;flex-direction:column;gap:10px}#tonesheet .card>*{flex:none}#tonerows{gap:12px}
+#tonesheet.full{background:var(--card)}#tonesheet.full .shade{display:none}#tonesheet.full .card{flex:1;border-radius:0;padding:max(10px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}#tonesheet.full #tonerows{flex:1 0 auto}
+#tonerows .seg button{min-width:max-content;flex:1 1 auto;padding:0 6px}#tonerows .head{gap:8px}.pic{display:block;width:100%;border-radius:10px;background:var(--ground);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.pic.big{flex:1 1 220px;height:220px;min-height:190px}
+.btn.hot[aria-pressed=true],#tonebypass[aria-pressed=true]{background:#e8c25a;border-color:#e8c25a;color:#1c1a10}.under{display:flex;flex-direction:column;gap:10px}
+.eight{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}.eight button{height:46px;border-radius:9px;border:1px solid var(--line);background:var(--raise);display:flex;align-items:center;justify-content:center;padding:0}.eight svg{width:26px;height:20px;fill:none;stroke:var(--c);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.eight .off svg{opacity:.35}.eight [aria-pressed=true]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
+.knobs{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:8px 4px}.knob{display:flex;flex-direction:column;align-items:center;touch-action:none;cursor:ns-resize;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;border-radius:10px;padding:2px 0;line-height:1.3}.knob svg{width:58px;height:54px;max-width:100%;display:block}.knob path{stroke-width:5}.knob circle{fill:#333943;stroke:none}.knob path.hand{stroke:#fff;stroke-width:2.6}.knob span{font-size:13px;color:var(--soft);white-space:nowrap}.knob b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.knob.dim{opacity:.35;pointer-events:none}
+@media(max-width:389px){#tonerows .seg button{padding:0 4px;font-size:14px}.knob b{font-size:14px}}@media(max-width:359px){#tonerows .seg button{padding:0 2px;font-size:12.500px}.knobs{--n:4!important}}
+@media(min-width:760px){#tonesheet.full{background:rgba(8,9,11,.62);justify-content:center}#tonesheet.full .card{flex:0 1 760px;width:min(900px,94vw);border-radius:20px;padding:14px 20px 18px}}
+/* ---- the note circle (ring.js) ---- */
+#dial{position:relative;width:min(100%,340px);aspect-ratio:1;margin:0 auto}#ring{width:100%;height:100%;display:block;touch-action:none;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#ring path{stroke-width:1}#ring text{pointer-events:none;font-family:inherit}
+#mid{position:absolute;inset:19.500%;border-radius:50%;overflow:hidden;display:grid;grid-template-rows:29% 36% 35%;pointer-events:none}#mid button{pointer-events:auto;display:flex;align-items:center;justify-content:center}
+#sus{background:var(--raise);color:var(--soft);font-size:16px;font-weight:600;padding-top:8px;margin:0 2px;border-bottom:2px solid var(--card)}#sus[aria-pressed=true]{background:var(--go);color:var(--ongo)}
+#ringname{font-size:48px;font-weight:600;line-height:1}#mid #ringname small{font-size:24px;font-weight:500;color:var(--soft);margin-left:4px;display:flex;flex-direction:column;align-items:flex-start;line-height:1.1}#ringname i{font-style:normal;font-size:15px;height:17px;color:var(--ink)}
+#octs{display:grid;grid-template-columns:52px 60px 52px;justify-content:center;align-items:start}#octs button{height:50px;font-size:30px;font-weight:400;line-height:1}#octs button:disabled{opacity:.25}#octs span{text-align:center;font-size:13px;color:var(--soft);line-height:1.2}#octs b{display:block;font-size:24px;font-weight:600;color:var(--ink)}
+.tune{display:flex;align-items:center;justify-content:space-between;gap:12px}.tune .seg{flex:0 1 150px}
+@media(max-height:720px){#tonesheet.full .pic.big{flex-basis:120px;height:120px;min-height:120px}#tonesheet.full .knob svg{width:50px;height:46px}#tonesheet.full #tonerows{gap:8px}}

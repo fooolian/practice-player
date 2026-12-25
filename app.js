@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='27', $=id=>document.getElementById(id);
+const VERSION='28', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -297,9 +297,9 @@ function join(n){const l=[my.solo,...(my.also||[])];const now=l.includes(n)?l.fi
 function level(n){const m=mix(n),alone=heard(n),solo=my.solo&&!(live&&my.solo===live.part&&!my.also?.length),on=plain||(solo?alone||behind&&!m.off:!m.off);return {vol:!on?0:plain?1:m.vol<=-40?0:10**((m.vol+(solo&&!alone?behind:0))/20),pan:(plain?home(n):m.pan)/100}}
 function mixNow(){
   if(!ctx) return; const set=({g,pan},vol,l)=>{g.gain.setTargetAtTime(vol,ctx.currentTime,.015);pan.pan.setTargetAtTime(l.pan,ctx.currentTime,.015)};
-  lanes.forEach((o,i)=>{const l=level(parts[i]);set(o,live?.part===parts[i]?guideLevel():l.vol,l);setTone(o,toneNow(parts[i]))});
-  for(const s of slots) if(!s.part)setTone(s,null);else{const l=level(s.part);set(s,plain||live?.part===s.part||reviewing(s.part)==='orig'?0:l.vol*s.gain*10**((s.take.vol<=-40?-200:s.take.vol)/20),l);setTone(s,toneNow(s.part,true))}
-  setHall(roomSize());
+  lanes.forEach((o,i)=>{const l=level(parts[i]);set(o,live?.part===parts[i]?guideLevel():l.vol,l);setTone(o,toneNow(parts[i],false))});
+  for(const s of slots) if(!s.part)setTone(s,null);else{const l=level(s.part);set(s,plain||live?.part===s.part||reviewing(s.part)==='orig'?0:l.vol*s.gain*10**((s.take.vol<=-40?-200:s.take.vol)/20),l);setTone(s,toneNow(s.part,true),s.gain)}
+  setHall(my.mix[HALL]);
   masks();
 }
 function mixed(redraw=true){mixNow();keep();if(redraw)drawParts()}

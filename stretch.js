@@ -15,7 +15,7 @@ function limiter(top=.98,N=256,back=1-Math.exp(-1/(.08*44100))){
     held=least<held?least:held+(least-held)*back; sum+=held-ease[at]; ease[at]=held; n++; at=(at+1)%N; const v=Math.min(1,sum/N); out[0]=L[at]*v; out[1]=R[at]*v};
 }
 onmessage=async e=>{
-  const {channels,rate,speed,semitones,room}=e.data, C=channels.length; // room: a third channel holds what goes to the reverb, at half size. The room itself is added here, after the change of speed, as when playing
+  const {channels,rate,speed,semitones,room}=e.data, C=channels.length; // room: the reverb's settings (room.js); a third channel holds what goes to it, at half size. The room itself is added here, after the change of speed, as when playing
   try{
     self.sampleRate=rate; const node=new Processor({numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[C]});
     await new Promise(r=>{node.port.out=d=>{if(d[0]==='ready')r()}}); node.port.out=null;

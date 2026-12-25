@@ -23,44 +23,58 @@ async function stopSound(){
 }
 /* room: how many of your own takes can play at once. Each has a slot: one channel after the song's own. */
 async function loadParts(song,room=0){
-  const c=ctx; await c.started; const own=song.parts.length*2, chans=own+room;
+  const c=ctx; await c.started; if(!c.compReady) try{await c.audioWorklet.addModule('comp.js');c.compReady=true}catch(e){log('no compressor: '+e.message)} const own=song.parts.length*2, chans=own+room;
   const n=await SignalsmithStretch(c,{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[chans]}); // it needs an input, even unused
   n.onprocessorerror=()=>log('the pitch-and-speed engine stopped with an error');
   await n.configure({blockMs:120,intervalMs:30,splitComputation:true}); // its usual setting, with the work spread evenly
   const split=c.createChannelSplitter(chans); n.connect(split);
-  const lane=(l,r)=>{const m=c.createChannelMerger(2),pan=c.createStereoPanner(),dry=c.createGain(),g=c.createGain();split.connect(m,l,0);split.connect(m,r,1);m.connect(pan).connect(dry).connect(g).connect(master);return {g,pan,dry}};
+  const lane=(l,r)=>{const m=c.createChannelMerger(2);split.connect(m,l,0);split.connect(m,r,1);return channel(c,m)};
   lanes=song.parts.map((p,i)=>lane(i*2,i*2+1)); slots=Array.from({length:room},(_,i)=>({...lane(own+i,own+i),ch:own+i,part:null,gain:1})); for(const s of slots)s.g.gain.value=0;
   master.gain.value=song.gain*.94; // the limiter adds about half a decibel of its own
   const whole=song.parts.flatMap(p=>p.channels); length=whole.length?await n.addBuffers(whole,whole.map(b=>b.buffer)):song.seconds||0;
   if(c!==ctx) return false; node=n; log(`ready: ${song.parts.length} parts, ${Math.round(length)}s, ${c.sampleRate} Hz, ${c.state}`); return true;
 }
-/* ---- low, mid, high and reverb ----
-   Nothing is added until a slider leaves zero, so without them the sound is exactly what it always was. Three filters sit between a part's pan and its volume; the reverb takes
-   its share after the volume, so a part that's off has none. One room for everything. The numbers and the room itself: room.js. Which part has what: shape.js. */
-let hall=null; // the room, while anything uses it: {size, way (in), out}
-function setTone(o,t){ // o: a lane or a slot; t: {low, mid, high, reverb}, or nothing
-  const c=ctx, now=c.currentTime, eq=Room.BANDS.map(([k])=>t?.[k]||0), send=Room.send(t?.reverb);
-  if(!o.eq&&eq.some(v=>v)){ // at 0 dB the filters change nothing, so swapping them in can't be heard
-    const wet=c.createGain(); o.eq=Room.BANDS.map(([,type,f,q])=>{const b=c.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;b.gain.value=0;b.at=0;return b});
-    o.pan.connect(o.eq[0]).connect(o.eq[1]).connect(o.eq[2]).connect(wet).connect(o.g); for(const [g,a,z] of [[wet.gain,0,1],[o.dry.gain,1,0]]){g.setValueAtTime(a,now);g.linearRampToValueAtTime(z,now+.02)}
-  }
-  o.eq?.forEach((b,i)=>{if(b.at===eq[i])return;b.at=eq[i];const g=b.gain,v=g.value;g.cancelScheduledValues(now);g.setValueAtTime(v,now);g.linearRampToValueAtTime(eq[i],now+.05)}); // a ramp that ends: while one runs, the filter is worked out afresh for every sample
+/* ---- EQ, compressor and reverb ----
+   Nothing is added until something is set, so without them the sound is exactly what it always was. In order: pan, EQ, compressor, volume. The reverb takes its share after the
+   volume, so a part that's off has none. One room for everything. The sums: room.js and comp.js. Which part has what: shape.js. */
+const channel=(c,from)=>{const [pan,dry,mid,thru,g]=[c.createStereoPanner(),...Array.from({length:4},()=>c.createGain())];from.connect(pan).connect(dry).connect(mid).connect(thru).connect(g).connect(master);return {pan,dry,mid,thru,g}};
+let hall=null; // the room, while anything uses it: {key, name, way (in), out}
+const slide=(p,v,t=.02)=>{const now=ctx.currentTime,at=p.value;p.cancelScheduledValues(now);p.setValueAtTime(at,now);p.linearRampToValueAtTime(v,now+t)}; // a ramp that ends: while one runs, a filter is worked out afresh for every sample
+const fadedOut=(c,ms,fn)=>setTimeout(()=>{if(c===ctx)fn()},ms);
+function setTone(o,t,trim=1){ // o: a lane or a slot; t: a part's sound (room.js), or nothing; {hear:[Hz, Q]} plays only that area. trim: see comp.js
+  const c=ctx, list=t?.hear?[['bandpass',...t.hear,0]]:Room.stages(t), out=t?.hear?1:10**((t?.eq?.out||0)/20), kinds=list.length||out!==1?list.map(s=>s[0]).join()||'none':'', Q=([type,,q])=>/pass$/.test(type)&&type!=='bandpass'?20*Math.log10(q):q; // the browser wants the Q of a cut in dB
+  if(kinds!==(o.kinds||'')){ // other filters than before: a new set is faded in as the old one goes. Made from the same sound, so the two always add up to one
+    const old=o.path; o.kinds=kinds; o.path=null; if(old){slide(old.out.gain,0);fadedOut(c,150,()=>{o.pan.disconnect(old.first);old.out.disconnect()})}
+    if(kinds){const first=c.createGain(),end=c.createGain();let x=first;const eq=list.map(s=>{const b=c.createBiquadFilter();b.type=s[0];b.frequency.value=s[1];b.Q.value=Q(s);b.gain.value=s[3];b.at=s.join();x.connect(b);return x=b});x.connect(end);end.gain.value=0;o.pan.connect(first);end.connect(o.mid);o.path={first,eq,out:end,level:out};slide(end.gain,out)}
+    slide(o.dry.gain,kinds?0:1);
+  }else if(o.path){o.path.eq.forEach((b,i)=>{const s=list[i];if(b.at===s.join())return;b.at=s.join();for(const [p,v] of [[b.frequency,s[1]],[b.Q,Q(s)],[b.gain,s[3]]])if(Math.abs(p.value-v)>1e-6)slide(p,v,.04)});if(o.path.level!==out){o.path.level=out;slide(o.path.out.gain,out,.04)}}
+  const comp=t?.hear?null:Comp.full(t?.comp), say=comp&&JSON.stringify([comp,trim]);
+  if(comp&&!o.comp&&c.compReady){const n=new AudioWorkletNode(c,'comp',{numberOfInputs:1,numberOfOutputs:2,outputChannelCount:[2,1],processorOptions:[comp,trim]}),wet=c.createGain();n.onprocessorerror=()=>log('the compressor stopped with an error');wet.gain.value=0;o.mid.connect(n);n.connect(wet,0).connect(o.g);slide(wet.gain,1);slide(o.thru.gain,0);o.comp={n,wet,say}}
+  else if(comp&&o.comp){if(o.comp.say!==say){o.comp.say=say;o.comp.n.port.postMessage([comp,trim])}}
+  else if(!comp&&o.comp){const {n,wet}=o.comp;o.comp=null;slide(wet.gain,0);slide(o.thru.gain,1);fadedOut(c,150,()=>{o.mid.disconnect(n);wet.disconnect();n.disconnect();n.port.postMessage(null)})}
+  const send=t?.hear?0:Room.send(t?.reverb);
   if(!o.send&&send){o.send=c.createGain();o.send.gain.value=0;o.g.connect(o.send);o.sent=0}
-  if(o.send&&o.sent!==send){o.sent=send;o.send.gain.setTargetAtTime(send,now,.02)}
+  if(o.send&&o.sent!==send){o.sent=send;o.send.gain.setTargetAtTime(send,c.currentTime,.02)}
 }
-/* The room itself: put in when the first part needs it, taken out a few seconds after the last one stops. */
-function setHall(size){
+/* The room itself: put in when the first part needs it, taken out a few seconds after the last one stops. Changed a moment after you stop turning a knob, with the new one fading in over the old. */
+function setHall(h){
   const c=ctx, all=[...lanes,...slots].filter(o=>o.send), used=all.some(o=>o.sent), old=hall; if(!used&&!old) return;
-  if(!used){old.idle??=setTimeout(()=>{if(hall!==old||c!==ctx)return;for(const o of [...lanes,...slots])if(o.send){o.g.disconnect(o.send);o.send.disconnect();o.send=null}old.out.disconnect();hall=null},5000);return}
-  if(old){clearTimeout(old.idle);old.idle=null}
-  if(old?.size!==size){
-    const way=c.createGain(), conv=c.createConvolver(), out=c.createGain(), [l,r]=Room.clap(size), b=c.createBuffer(2,l.length,RATE); way.channelCount=1;way.channelCountMode='explicit'; b.copyToChannel(l,0);b.copyToChannel(r,1); conv.normalize=false;conv.buffer=b; way.connect(conv).connect(out).connect(master); hall={size,way,out};
-    if(old){old.out.gain.setTargetAtTime(0,c.currentTime,.02);setTimeout(()=>{old.way.disconnect();old.out.disconnect()},300)}
-  }
-  for(const o of all) if(o.into!==hall.way){if(o.into)try{o.send.disconnect(o.into)}catch(e){}o.send.connect(hall.way);o.into=hall.way}
+  if(!used){old.idle??=setTimeout(()=>{if(hall!==old||c!==ctx)return;for(const o of [...lanes,...slots])if(o.send){o.g.disconnect(o.send);o.send.disconnect();o.send=null;o.into=null}old.out.disconnect();hall=null},5000);return}
+  const o=Room.full(h), level=10**(o.ret/20), key=JSON.stringify({...o,ret:0}); if(old){clearTimeout(old.idle);old.idle=null}
+  if(!old) putHall(o,key,level);
+  else{if(old.key!==key){clearTimeout(old.wait);old.wait=setTimeout(()=>{if(c===ctx&&hall===old)putHall(o,key,level)},120)}else clearTimeout(old.wait); if(old.level!==level){old.level=level;slide(old.out.gain,level,.04)}}
+  for(const o of all) if(o.into!==hall.way){o.send.connect(hall.way);o.into=hall.way}
 }
+function putHall(o,key,level){
+  const c=ctx, old=hall, way=old?.way||c.createGain(), conv=c.createConvolver(), door=c.createGain(), out=c.createGain(), ears=Room.clap(o), b=c.createBuffer(2,ears[0].length,RATE); way.channelCount=1;way.channelCountMode='explicit';
+  ears.forEach((x,i)=>b.copyToChannel(x,i)); conv.normalize=false;conv.buffer=b; way.connect(door).connect(conv).connect(out).connect(master); if(old){out.gain.value=0;door.gain.value=0;slide(door.gain,1,.06)}else out.gain.value=level; // the sound is let in gently: a note cut into halfway would be a clap in the new room
+  hall={key,level,way,door,conv,out,name:`${o.type} ${+o.decay.toFixed(1)} s`}; if(old){slide(out.gain,level,.1);slide(old.out.gain,0,.1);fadedOut(c,300,()=>{way.disconnect(old.door);old.out.disconnect()})}
+}
+/* For the pictures: what a part sounds like before and after its EQ, and how far the compressor is turning it down. Only while its screen is open. */
+function probe(o){if(!o.probe){const [pre,post,down]=[8192,8192,32].map(n=>{const a=ctx.createAnalyser();a.fftSize=n;a.smoothingTimeConstant=.82;a.minDecibels=-110;return a});o.pan.connect(pre);o.mid.connect(post);o.probe={pre,post,down,on:null}} if(o.probe.on!==o.comp){o.probe.on=o.comp;o.comp?.n.connect(o.probe.down,1)} return o.probe}
+const unprobe=()=>{for(const o of [...lanes,...slots])if(o.probe){o.pan.disconnect(o.probe.pre);o.mid.disconnect(o.probe.post);if(o.comp&&o.probe.on===o.comp)o.comp.n.disconnect(o.probe.down,1);o.probe=null}};
 /* For the report: what the phone was working out on top of the song itself. */
-const extras=()=>{const all=[...lanes,...slots.filter(s=>s.part)],eq=all.filter(o=>o.eq).length,wet=all.filter(o=>o.sent).length;return (eq?`, tone on ${eq}`:'')+(wet&&hall?`, reverb on ${wet} (${hall.size})`:'')};
+const extras=()=>{const all=[...lanes,...slots.filter(s=>s.part)],eq=all.filter(o=>o.path),n=eq.reduce((s,o)=>s+o.path.eq.length,0),comp=all.filter(o=>o.comp).length,wet=all.filter(o=>o.sent).length;return (eq.length?`, EQ on ${eq.length} (${n} filters)`:'')+(comp?`, comp on ${comp}`:'')+(wet&&hall?`, reverb on ${wet} (${hall.name})`:'')};
 /* Every change goes through here. The engine's answer sets our own clock, because Safari doesn't pass on its position messages. */
 async function change(o={}){
   if(!node) return; const n=node,l=settings.loop,m=await n.schedule({rate:settings.speed/100,semitones:settings.semis,loopStart:l?l[0]:0,loopEnd:l?l[1]:0,...o}); if(n===node) clock=m;

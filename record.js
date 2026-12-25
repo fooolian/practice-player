@@ -7,7 +7,7 @@ let live=null, rview='ready', review=null, recPart=null, recName=null, recRange=
 const nap=ms=>new Promise(r=>setTimeout(r,ms)), NEW='New part', dB=v=>10**(v/20);
 const pref=(k,first)=>{try{return {...first,...JSON.parse(localStorage.getItem(k)||'{}')}}catch(e){return {...first}}}, remember=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const click=pref('click',{when:'count',bars:1,accent:true,sound:'Wood',vol:-6}), guide={on:false,vol:pref('guide',{vol:0}).vol}; // guide: the original of the part you're recording. Off each time.
-const pipe=pref('note',{when:'off',many:false,oct:4,sound:'Sax',vol:-10}); // the note to sing from: off, count (during the count-in) or all (all the way through)
+const pipe=pref('note',{when:'off',many:false,just:false,oct:4,sound:'Sax',vol:-10}); // the note to sing from: off, count (during the count-in) or all (all the way through)
 let late=pref('late',{ms:null}); // how late a take lands with these headphones, in ms
 const lateMs=()=>late.ms??80; // 80: measured with ordinary wired headphones on an iPhone
 const lateWords=()=>late.ms==null?'headphones not measured, 80 ms assumed':`headphones ${late.ms} ms late (${JSON.stringify(late.rounds)})`;
@@ -171,7 +171,8 @@ function saxTone(f,n){
   return Array.from({length:n},(_,i)=>dB(body((i+1)*g)*(1-mix)+(PURE[i]??-80)*mix+soft((i+1)*f)));
 }
 const VOICES={Sax:null,Organ:[1,.7,.5,.4,0,.3,0,.25],Soft:[1,.3,.12,.05],'Pitch pipe':[1,.8,.9,.6,.7,.45,.5,.35,.3,.25,.2,.15],Piano:[1,.6,.4,.3,.2,.16,.1,.08,.06,.04]}, DEEP=[1,.95,.9,.8,.7,.62,.55,.48,.42,.36,.3,.25,.2,.17,.14,.12];
-const hertz=n=>440*2**((pin(n)-9)/12-4);
+/* ET is equal temperament. In JI (pipe.just) every note is a simple ratio from the first one on: seconds, thirds and so on as they ring, with the barbershop seventh (7/4). */
+const JUST=[1,16/15,9/8,6/5,5/4,4/3,45/32,3/2,8/5,5/3,7/4,15/8], rootNow=()=>my.root??notesNow()[0]%12, even=n=>440*2**((n-9)/12-4), hertz=(n,root=pipe.just?rootNow():null)=>{const m=pin(n);if(root===null)return even(m);const up=((m-root)%12+12)%12;return even(m-up)*JUST[up]};
 function overtones(f){
   if(pipe.sound==='Sax'){const a=saxTone(f,Math.max(1,Math.min(64,Math.floor(9000/f)))),s=Math.sqrt(a.reduce((t,x,i)=>t+(x*Math.min(1,((i+1)*f/300)**2))**2,0));return new Float32Array([0,...a.map(x=>x*Math.min(3,1.1/s))])}
   const v=VOICES[pipe.sound]||VOICES.Organ, low=Math.max(0,Math.min(1,Math.log2(260/f)/2)), n=Math.max(1,Math.min(low?16:v.length,Math.floor(9000/f))), a=[0]; let s=0;
@@ -192,17 +193,16 @@ async function giveNotes(notes){
   if(!playing&&c.state==='running'&&Date.now()-lastUse>1500) await soon(c.suspend(),500); // the same cure as in play()
   if(c.state!=='running') await soon(c.resume(),2500); lastUse=Date.now(); if(c!==ctx||live||me!==heardNote) return; noteOn(notes,c.currentTime+.02,c.currentTime+3);
 }
-const lit=n=>!!sounding&&(n==='all'||sounding.notes.includes(+n)), showNote=()=>document.querySelectorAll('[data-note]').forEach(b=>b.classList.toggle('sounding',lit(b.dataset.note))), spread=()=>new Set(notesNow().map(n=>octaveOf(pin(n)))).size>1, noteNames=()=>notesNow().map(n=>spread()?fullName(pin(n)):KEYS[n%12]).join(' ');
-const noteWords=()=>noteNames()+(my.note==null&&!my.notes?.length&&keyNote()!=null?', the key note':'')+{off:'. Tap to hear it',count:', during the count-in',all:', all the way through'}[pipe.when];
+const lit=n=>!!sounding&&(n==='all'||sounding.notes.includes(+n)), showNote=()=>document.querySelectorAll('[data-note]').forEach(b=>b.classList.toggle('sounding',lit(b.dataset.note))), spread=()=>new Set(notesNow().map(n=>octaveOf(pin(n)))).size>1, noteNames=()=>notesNow().map(pin).sort((a,b)=>a-b).map(n=>spread()?fullName(n):KEYS[n%12]).join(' ');
+const noteWords=()=>noteNames()+(my.note==null&&!my.notes?.length&&keyNote()!=null?', the key note':'')+(pipe.just&&notesNow().length>1?' (JI)':'')+{off:'. Tap to hear it',count:', during the count-in',all:', all the way through'}[pipe.when];
 const noteButton=(n,...x)=>{const b=el('button',{className:'btn',...x[0]},...x.slice(1));b.dataset.note=n;b.classList.toggle('sounding',lit(n));return b};
 function openNote(){$('notesheet').hidden=false;drawNote();$('notedone').focus({preventScroll:true})}
-$('notedone').onclick=$('noteshade').onclick=()=>{hushNote();$('notesheet').hidden=true;draw()};
+$('notedone').onclick=$('noteshade').onclick=()=>{Ring.stop();hushNote();$('notesheet').hidden=true;draw()};
 function drawNote(){
-  const set=(k,v)=>{pipe[k]=v;remember('note',pipe);drawNote()}, key=keyNote(), choose=a=>{delete my.note;my.notes=a.length===1&&a[0]===key?undefined:[...a].sort((x,y)=>x-y);keep()}, held=pipe.many?notesNow().map(pin):notesNow(), toggle=n=>choose(!held.includes(n)?[...held,n]:held.length>1?held.filter(x=>x!==n):held), again=()=>{if(ctx?.state==='running')noteOn(notesNow(),ctx.currentTime+.02,ctx.currentTime+3)}, octave=d=>el('button',{className:'btn',textContent:d<0?'Lower':'Higher',disabled:pipe.oct+d<1||pipe.oct+d>7,onclick:()=>{if(pipe.many)choose(notesNow().map(pin));set('oct',pipe.oct+d);if(!pipe.many)again()}});
-  const grid=el('div',{className:'six notes'},...KEYS.map((k,n)=>{const me=pipe.many?pin(n):n,b=noteButton(me,{onclick:()=>{pipe.many?toggle(me):choose([n]);giveNotes(notesNow());drawNote()}},k,...(n===key?[el('small',{textContent:'key'})]:[]));press(b,held.includes(me));return b}));
-  $('noterows').replaceChildren(field(pipe.many?'Tap notes to add them or take them away. Change octave to add higher or lower ones.':'Tap one to hear it. The last one you tap is the one it gives.',el('div',{},segs('How many notes',[[false,'One note'],[true,'Several']],!!pipe.many,v=>{hushNote();if(!v){const n=held[0];if(n>=12){pipe.oct=octaveOf(n);choose([n%12])}}set('many',v)}),grid,...(pipe.many?[el('div',{className:'chips held'},...held.map(n=>el('button',{className:'btn chip',textContent:fullName(n)+(held.length>1?' ×':''),ariaLabel:held.length>1?'Take away '+fullName(n):fullName(n),onclick:()=>{if(held.length<2)return;toggle(n);giveNotes(notesNow());drawNote()}})))]:[]))),field('Give it by itself',segs('When the note plays',[['off','Off'],['count','Count-in'],['all','All the way']],pipe.when,v=>set('when',v))),
-    field('Octave',el('div',{className:'nudger'},octave(-1),el('span',{className:'num',textContent:`C${pipe.oct} to B${pipe.oct}`+({2:', bass',3:', low',4:', middle'}[pipe.oct]||'')}),octave(1))), field('Sound',segs('Note sound',Object.keys(VOICES).map(k=>[k,k==='Pitch pipe'?'Pipe':k]),pipe.sound,v=>{set('sound',v);again()})),field('Volume',fader('Note volume',-40,6,-10,()=>pipe.vol,v=>{pipe.vol=v;remember('note',pipe);if(sounding)sounding.g.gain.setTargetAtTime(noteLoud(sounding.notes.length),ctx.currentTime,.02)})),
-    el('span',{className:'soft',textContent:'It never goes into your take. All the way through, a little may leak from open headphones.'}));
+  const set=(k,v)=>{pipe[k]=v;remember('note',pipe);drawNote()};
+  $('noterows').replaceChildren(...Ring.rows(),field('When you record',segs('When the note plays',[['off','Off'],['count','Count-in'],['all','All the way']],pipe.when,v=>set('when',v))),
+    field('Sound',segs('Note sound',Object.keys(VOICES).map(k=>[k,k==='Pitch pipe'?'Pipe':k]),pipe.sound,v=>{set('sound',v);Ring.again()})),field('Volume',fader('Note volume',-40,6,-10,()=>pipe.vol,v=>{pipe.vol=v;remember('note',pipe);Ring.loud()})),
+    el('span',{className:'soft',textContent:'It never goes into your take. All the way through, a little may leak from open headphones.'})); Ring.draw();
 }
 
 /* ---- how much of the song ---- */

@@ -148,7 +148,8 @@
 
 <div id="tonesheet" class="over" hidden>
   <button class="shade" id="toneshade" aria-label="Close"></button>
-  <div class="card" role="dialog" aria-label="Sound"><div class="head small"><h2 id="tonetitle"></h2><button id="tonedone" class="link">Done</button></div><div id="tonerows" class="recpane"></div></div>
+  <div class="card" role="dialog" aria-label="Sound"><div class="head small"><h2 id="tonetitle"></h2><span class="acts"><button id="tonesolo" class="btn">Solo</button><button id="tonedone" class="link">Done</button></span></div><div id="tonepages"></div><div id="tonerows"></div>
+    <div class="trio"><button id="toneplay" class="btn">Play</button><button id="tonebypass" class="btn">Bypass</button><button id="toneback" class="btn">Reset</button></div></div>
 </div>
 
 <div id="copysheet" class="over" hidden>
@@ -186,12 +187,15 @@
 <script src="tune.js"></script>
 <script src="store.js"></script>
 <script src="room.js"></script>
+<script src="comp.js"></script>
 <script src="sound.js"></script>
 <script src="measure.js"></script>
 <script src="app.js"></script>
 <script src="takes.js"></script>
 <script src="record.js"></script>
+<script src="ring.js"></script>
 <script src="shape.js"></script>
+<script src="desk.js"></script>
 <script src="songs.js"></script>
 <script src="lyrics.js"></script>
 <script src="export.js"></script>
