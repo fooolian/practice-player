@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='26', $=id=>document.getElementById(id);
+const VERSION='27', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -268,6 +268,7 @@ function progress(){if(list!=='sections'||!onView('song'))return;const p=shown()
 document.querySelectorAll('[data-list]').forEach(b=>b.onclick=()=>{list=b.dataset.list;if(list==='sections')from=null;draw();$('loops').scrollTop=0});
 function snapper(what){const b=el('button',{id:'snap',className:'link quiet mid',textContent:what+(my.snap?' snap to the beat':' don’t snap to the beat'),onclick:()=>{my.snap=!my.snap;keep();draw()}});press(b,my.snap);return b}
 function drawLoops(){
+  $('edopen').hidden=!length||list!=='sections';
   const l=settings.loop;
   $('loopset').textContent=l?'Save this loop':from!==null?'End the loop here':'Start a loop here'; $('loopset').disabled=!!l&&my.loops.some(x=>x.a===l[0]&&x.b===l[1])||busy;
   $('loopoff').disabled=!l&&from===null; 
