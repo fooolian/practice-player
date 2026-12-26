@@ -54,6 +54,7 @@
     <div id="parts" class="grow"></div>
     <div class="behind" id="behind" hidden><span class="soft">The rest</span><div class="seg"><button data-behind="silent">Silent</button><button data-behind="low">Low</button><button data-behind="mid">Mid</button></div></div>
     <button id="mypart" class="btn" hidden><i class="reddot"></i>Add a part of my own</button>
+    <div class="two" id="linerow" hidden><button id="lineup" class="btn">Line up</button><button id="lineflip" class="btn">Flip left and right</button></div>
     <div class="two" id="calm"><button id="original" class="btn">Hear the original</button><button id="allback" class="btn">Put all back</button></div>
   </section>
 
@@ -125,6 +126,11 @@
     <p class="soft">Left is earlier, right is later. The same for every song. Two quick taps put it back.</p>
     <label class="behind"><span>Words</span><input id="setahead" type="range" min="-50" max="50" step="5"><output class="read num" id="isahead"></output></label>
   </div>
+</div>
+
+<div id="learnsheet" class="over" hidden>
+  <button class="shade" id="learnshade" aria-label="Close"></button>
+  <div class="card" role="dialog" aria-label="Learning tracks"><div class="head small"><h2>Learning tracks</h2><button id="learndone" class="link">Done</button></div><div id="learnrows" class="recpane"></div><button id="learngo" class="big go"></button><p id="learnsays" class="soft" role="status"></p></div>
 </div>
 
 <div id="clicksheet" class="over" hidden>
@@ -215,6 +221,7 @@
 <script src="lyrics.js"></script>
 <script src="export.js"></script>
 <script src="mini.js"></script>
+<script src="learn.js"></script>
 <script src="feedback.js"></script>
 <script src="edit.js"></script>
 <script src="copies.js"></script>

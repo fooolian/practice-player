@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='29', $=id=>document.getElementById(id);
+const VERSION='30', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -316,7 +316,7 @@ function masterRow(){
 }
 function mixed(redraw=true){mixNow();keep();if(redraw)drawParts()}
 function drawParts(){
-  document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); document.querySelectorAll('[data-behind]').forEach(b=>press(b,b.dataset.behind===rest)); drawLevel(); $('behind').hidden=!my.solo; $('calm').hidden=!!my.solo||mode==='takes'; $('original').hidden=!theirs.length; $('mypart').hidden=mode!=='takes'; if(mode==='sound'){$('parts').replaceChildren(...parts.map(toneRow),toneRow(MASTER));return} if(mode==='takes'){$('behind').hidden=true;$('parts').replaceChildren(...parts.map(takeRow),...undoRow());return}
+  document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); $('linerow').hidden=mode!=='pan'||!Learn.group(); document.querySelectorAll('[data-behind]').forEach(b=>press(b,b.dataset.behind===rest)); drawLevel(); $('behind').hidden=!my.solo; $('calm').hidden=!!my.solo||mode==='takes'; $('original').hidden=!theirs.length; $('mypart').hidden=mode!=='takes'; if(mode==='sound'){$('parts').replaceChildren(...parts.map(toneRow),toneRow(MASTER));return} if(mode==='takes'){$('behind').hidden=true;$('parts').replaceChildren(...parts.map(takeRow),...undoRow());return}
   const pan=mode==='pan', when=mode==='when', reads=m=>pan?(m.pan?(m.pan<0?'L ':'R ')+Math.abs(m.pan):'0'):m.vol<=-40?'Off':sign(m.vol)+' dB';
   $('parts').replaceChildren(...parts.map(n=>{
     const m=mix(n),low=!plain&&my.solo&&!heard(n)&&behind&&!m.off,on=plain||(my.solo?heard(n)||low:!m.off),read=el('button',{className:'read num',textContent:reads(m),ariaLabel:`Put ${n} back`,onclick:()=>{plain=false;m[mode]=pan?home(n):0;mixed()}});
