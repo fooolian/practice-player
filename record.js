@@ -367,17 +367,17 @@ function drawRecord(){
       el('span',{className:'soft',textContent:L.open?'Tap Stop when you’ve finished':'Stops by itself at the end'})); drawLive();
   }else if(rview==='done'&&review){
     const t=review.take, own=!theirs.includes(t.part), old=takes.includes(review.was)&&review.was!==t?review.was:null;
-    $('recdone').replaceChildren(cols(el('div',{},el('div',{className:'head'},el('h2',{textContent:`${partLabel(t.part)}, take ${t.n}`}),...(own?[el('button',{className:'link',textContent:'Rename',onclick:async()=>{await renamePart(t.part);draw()}})]:[])),el('span',{className:'soft',textContent:t.raw?'Not saved':!own?'Kept, and playing in place of the original':old?`Kept. It plays instead of take ${old.n}, which is kept too.`:'Kept, and added to the song'}),...(old?[el('button',{className:'link',textContent:`Use take ${old.n} instead`,onclick:async()=>{if(playing)await go(false);leaveTake();await useTake(old.part,old);draw()}})]:[])),el('canvas',{id:'donewave'}),
+    $('recdone').replaceChildren(cols(el('div',{},el('div',{className:'head'},el('h2',{textContent:`${partLabel(t.part)}, take ${t.n}`}),...(own?[el('button',{className:'link',textContent:'Rename',onclick:async()=>{await renamePart(t.part);draw()}})]:[])),el('span',{className:'soft',textContent:t.raw?'Not saved':!own?'Kept, and playing in place of the original':old?`Kept. It plays instead of take ${old.n}, which is kept too.`:'Kept, and added to the song'}),...(old?[el('button',{className:'link',textContent:`Use take ${old.n}`,onclick:async()=>{if(playing)await go(false);leaveTake();await useTake(old.part,old);draw()}})]:[])),el('canvas',{id:'donewave'}),
       field('Listen to',segs('Listen to',own?[['mine','My take'],['orig','Without it']]:[['mine','My take'],['orig','Original'],['both','Both']],review.hear,k=>{review.hear=k;mixNow();drawRecord()})),
       field('Timing, if it needs it',nudgeRow(t)), field('Your volume (0 dB matches the song)',fader('Your volume',-40,12,0,()=>t.vol,v=>{t.vol=v;mixNow();clearTimeout(volSave);volSave=setTimeout(()=>saveTake(t),300)})),
       toneLine(t.part),
       el('span',{className:'soft',textContent:own||t.a<=.01&&t.b>=length-.05?`It covers ${fmt(t)}.`:`It covers ${fmt(t)}. The song’s own ${partLabel(t.part).toLowerCase()} carries on everywhere else.`})));
     const playB=el('button',{id:'recplay',className:'playbtn',ariaLabel:playing?'Pause':'Play',onclick:()=>$('play').onclick()}); playB.innerHTML=`<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="${playing?'M8 5h6v24H8zM20 5h6v24h-6z':'M10 4.500v25L30 17z'}"/></svg>`;
-    foot(...(own?[el('button',{id:'recnext',className:'big go',onclick:async()=>{if(playing)await go(false);leaveTake();recPart=NEW;recName=null;if(song.own)recRange='all';draw();$('recready').scrollTop=0}},'Add another part')]:[]),el('div',{className:'threes'},el('button',{id:'recbin',className:'btn out',textContent:'Bin it',onclick:async()=>{if(playing)await go(false);leaveTake();await binTake(t);draw()}}),playB,el('button',{id:'recagain',className:'btn',onclick:()=>sameAgain(t)},reddot(),el('span',{textContent:own?t.part+' again':'Again'})))); pictures();
+    foot(...(own?[el('button',{id:'recnext',className:'big go',onclick:async()=>{if(playing)await go(false);leaveTake();recPart=NEW;recName=null;if(song.own)recRange='all';draw();$('recready').scrollTop=0}},'Add part')]:[]),el('div',{className:'threes'},el('button',{id:'recbin',className:'btn out',textContent:'Bin it',onclick:async()=>{if(playing)await go(false);leaveTake();await binTake(t);draw()}}),playB,el('button',{id:'recagain',className:'btn',onclick:()=>sameAgain(t)},reddot(),el('span',{textContent:own?t.part+' again':'Again'})))); pictures();
   }else if(rview==='measure'){
     const L=live||measured, on=!!live; $('recmeasure').replaceChildren(el('div',{},el('h2',{textContent:'New headphones?'}),el('p',{className:'soft',textContent:'Measure once per pair of headphones, for all songs, so your takes land in time. It takes 15 seconds.'})),
       el('ol',{},...['Take the headphones out of your ears.','Hold one earpiece against the bottom edge of the phone.','Tap Measure and keep still. You’ll hear quiet ticks.'].map(x=>el('li',{textContent:x}))),el('div',{className:'field box',role:'status'},el('strong',{textContent:L?L.text:'Ready when you are'}),el('progress',{max:1,value:L?.ok?1:L?.done||0})));
-    foot(el('button',{id:'recmeas',className:'big go',disabled:on,textContent:L?.ok?'Back to recording':'Measure',onclick:()=>{if(L?.ok){rview='ready';draw()}else measure()}}),el('button',{className:'link quiet',textContent:on?'Stop':L?.ok?'Measure again':'Skip, I’ll line takes up by ear',onclick:()=>{if(on)live.stop=true;else if(L?.ok)measure();else{rview='ready';draw()}}}));
+    foot(el('button',{id:'recmeas',className:'big go',disabled:on,textContent:L?.ok?'Back to recording':'Measure',onclick:()=>{if(L?.ok){rview='ready';draw()}else measure()}}),el('button',{className:'link quiet',textContent:on?'Stop':L?.ok?'Measure again':'Skip',onclick:()=>{if(on)live.stop=true;else if(L?.ok)measure();else{rview='ready';draw()}}}));
   }else{rview='ready';drawRecord()}
 }
 /* The same stretch again, whatever has been chosen since. */
@@ -405,10 +405,16 @@ $('newrec').onclick=async()=>{
 $('mypart').onclick=()=>{recPart=NEW;tab='record';draw()};
 document.querySelector('[data-tab=record]').addEventListener('click',()=>{if(settings.loop&&!live&&rview==='ready'){recRange=picked()>=0?'sec':'loop';drawRecord()}});
 
-/* ---- takes, in Parts ---- */
+/* ---- takes, in Parts ----
+   A channel for each part: what plays in it is the box that's lit, the original or one of its takes, and Record adds another. Up to MOST takes, the one in use and the newest; older ones are behind "+3", which opens them all, as the dots do. */
+const MOST=6;
 function takeRow(n){
-  const list=takesOf(n), t=usedTake(n), last=t||list[list.length-1], name=el('button',{className:'name',onclick:()=>tapName(n)},el('i'),el('span',{},el('b',{textContent:partLabel(n)}))), on=my.solo?heard(n)||behind&&!mix(n).off:!mix(n).off; press(name,on);
-  const d=el('div',{className:'part pick'+(on?'':' off')},name,...(list.length?[segs('Which one plays: '+n,[['orig',theirs.includes(n)?'Original':'None'],['take','Take '+last.n]],t?'take':'orig',k=>useTake(n,k==='take'?last:null)),el('button',{className:'link',textContent:'All '+list.length,ariaLabel:'All takes of '+n,onclick:()=>openTakesOf(n)})]:[el('button',{className:'link',onclick:()=>{recPart=n;tab='record';draw()}},reddot(),'Record one')]));
+  const list=takesOf(n), t=usedTake(n), seen=new Set([t,...list.slice().reverse().filter(x=>x!==t)].filter(Boolean).slice(0,MOST)), more=list.length-seen.size, on=my.solo?heard(n)||behind&&!mix(n).off:!mix(n).off;
+  const name=el('button',{className:'name',onclick:()=>tapName(n)},el('i'),el('span',{},el('b',{textContent:partLabel(n)}))); press(name,on);
+  const box=(label,said,x)=>{const b=el('button',{className:'btn tk',textContent:label,ariaLabel:`${partLabel(n)}: ${said}`,onclick:()=>{if((usedTake(n)||null)!==x)useTake(n,x)}});press(b,(t||null)===x);return b};
+  const all=(label,cls)=>el('button',{className:cls,textContent:label,ariaLabel:`All ${list.length} takes of ${partLabel(n)}`,onclick:()=>openTakesOf(n)});
+  const d=el('div',{className:'part pick'+(on?'':' off')},name,el('div',{className:'tks',role:'group',ariaLabel:'Which one plays: '+partLabel(n)},theirs.includes(n)?box('Original','the original',null):box('None','leave this part out',null),...(more?[all('+'+more,'btn tk')]:[]),...list.filter(x=>seen.has(x)).map(x=>box('Take '+x.n,'take '+x.n,x)),
+    el('button',{className:'btn tk rec',ariaLabel:'Record '+partLabel(n),onclick:()=>{recPart=n;tab='record';draw()}},reddot(),'Record')),...(list.length?[all('•••','link dots')]:[]));
   d.style.setProperty('--c',hue(n)); return d;
 }
 let sheetOf=null;
@@ -418,8 +424,8 @@ function drawTakes(){
   const row=(t,label,about)=>{const b=el('button',{onclick:()=>useTake(n,t)},el('b',{textContent:label}),el('span',{className:'soft',textContent:about}));press(b,(now||null)===t);return el('div',{className:'row take'+((now||null)===t?' on':'')},b,...(t?[el('button',{className:'out',textContent:'Bin',ariaLabel:'Bin '+label,onclick:async()=>{await binTake(t);draw();drawTakes()}})]:[]))};
   $('takerows').replaceChildren(row(null,own?'None':'The original',own?'Leave this part out':'Always there, never changed'),...takesOf(n).map(t=>row(t,'Take '+t.n,`${t.what}${own||t.what==='Whole song'?'':', original elsewhere'}${t.speed!==100?`, sung at ${t.speed}%`:''} · ${fmt(t)}`)),
     ...undoRow(drawTakes),
-    ...(now?[field('Move the one in use',nudgeRow(now))]:[]), el('button',{className:'btn',onclick:()=>{close();recPart=n;tab='record';draw()}},reddot(),'Record another'),
-    el('button',{className:'link quiet',textContent:own?'Rename or delete this part':'Rename this part',onclick:()=>{close();openPart(n)}}));
+    ...(now?[field('Move the one in use',nudgeRow(now))]:[]), el('button',{className:'btn',onclick:()=>{close();recPart=n;tab='record';draw()}},reddot(),'Record'),
+    el('button',{className:'link quiet',textContent:own?'Rename or delete':'Rename',onclick:()=>{close();openPart(n)}}));
 }
 async function renamePart(n){
   if(theirs.includes(n)){const v=prompt('Name this part. Clear it to go back to '+n+'.',partLabel(n)); if(v===null)return; const to=v.trim().slice(0,20); if(to===partLabel(n))return; if(to&&to!==n&&(to===NEW||parts.some(p=>p!==n&&(p===to||partLabel(p)===to)))){alert('There’s already a part of that name.');return} my.names={...my.names};if(to&&to!==n)my.names[n]=to;else delete my.names[n]; keep();draw();drawTakes();return}

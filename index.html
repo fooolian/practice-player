@@ -23,7 +23,7 @@
   <div id="list" class="grow"></div>
   <p id="note" class="soft" role="status"></p>
   <div class="two" id="adds"><label class="big go" id="addlabel">Add songs<input id="add" type="file" multiple></label><button id="newrec" class="big plainbig"><i class="reddot"></i>New recording</button></div>
-  <div id="links"><button id="mini" class="link quiet"></button><button id="copies" class="link quiet" hidden></button><button id="report" class="link quiet">Copy a report for Claude</button></div>
+  <div id="links"><button id="mini" class="link quiet"></button><button id="copies" class="link quiet" hidden></button><button id="report" class="link quiet" aria-label="Copy a report for Claude">Copy report</button></div>
 </main>
 
 <main id="player" class="screen" hidden>
@@ -39,7 +39,7 @@
     <div class="wave near" id="near" aria-hidden="true"><canvas id="close"></canvas></div>
     <div class="wave whole" id="whole"><canvas id="wave"></canvas><input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position in the song, in seconds"></div>
     <div class="seg"><button data-list="sections">Sections</button><button data-list="loops">My loops</button></div>
-    <div id="loopset2" class="two"><button id="loopset" class="btn"></button><button id="loopoff" class="btn">Clear the loop</button></div>
+    <div id="loopset2" class="two"><button id="loopset" class="btn"></button><button id="loopoff" class="btn" aria-label="Clear the loop">Clear</button></div>
     <div id="nudge" class="nudge" hidden>
       <span>Start<button data-n="0,-1" aria-label="Loop start earlier">−</button><button data-n="0,1" aria-label="Loop start later">+</button></span>
       <span>End<button data-n="1,-1" aria-label="Loop end earlier">−</button><button data-n="1,1" aria-label="Loop end later">+</button></span>
@@ -53,18 +53,18 @@
     <div class="seg"><button data-mode="vol">Volume</button><button data-mode="pan">Pan</button><button data-mode="when">Timeline</button><button data-mode="takes">Takes</button><button data-mode="sound">Sound</button></div>
     <div id="parts" class="grow"></div>
     <div class="behind" id="behind" hidden><span class="soft">The rest</span><div class="seg"><button data-behind="silent">Silent</button><button data-behind="low">Low</button><button data-behind="mid">Mid</button></div></div>
-    <button id="mypart" class="btn" hidden><i class="reddot"></i>Add a part of my own</button>
-    <div class="two" id="linerow" hidden><button id="lineup" class="btn">Line up</button><button id="lineflip" class="btn">Flip left and right</button></div>
-    <div class="two" id="calm"><button id="original" class="btn">Hear the original</button><button id="allback" class="btn">Put all back</button></div>
+    <button id="mypart" class="btn" aria-label="Add part: one of your own" hidden><i class="reddot"></i>Add part</button>
+    <div class="two" id="linerow" hidden><button id="lineup" class="btn" aria-label="Line up as usual" title="Everybody in their usual place">Line up</button><button id="lineflip" class="btn" aria-label="Flip left and right" title="Left and right the other way round">Flip</button></div>
+    <div class="two" id="calm"><button id="original" class="btn" aria-label="Hear the original" title="The song as it was recorded">Original</button><button id="allback" class="btn" aria-label="Reset all: volume, pan, sound and solo" title="Volume, pan, sound and solo back as they were">Reset all</button></div>
   </section>
 
   <section id="tab-lyrics" class="grow pane" hidden>
     <div class="head small"><span id="wordsec" class="soft"></span><button id="fixwords" class="link"></button></div>
     <p id="nowords" class="soft" hidden>No words for this song yet. Tap Add words to paste them in, then tap along to time them.</p>
     <div id="wordlist" class="grow scroll"></div>
-    <div id="lateearly" class="nudge"><span>Line starts<button data-late="-0.1" aria-label="This line starts earlier">−</button><button data-late="0.1" aria-label="This line starts later">+</button></span><button id="loopline" class="btn">Loop this line</button></div>
+    <div id="lateearly" class="nudge"><span>Line starts<button data-late="-0.1" aria-label="This line starts earlier">−</button><button data-late="0.1" aria-label="This line starts later">+</button></span><button id="loopline" class="btn" aria-label="Loop this line">Loop line</button></div>
     <button id="tapalong" class="btn"></button>
-    <div id="tapbar" hidden><button id="tapnow" class="big go"></button><div class="two"><button id="tapback" class="btn">Back one line</button><button id="tapstop" class="btn">Stop</button></div></div>
+    <div id="tapbar" hidden><button id="tapnow" class="big go"></button><div class="two"><button id="tapback" class="btn" aria-label="Back one line">Back</button><button id="tapstop" class="btn">Stop</button></div></div>
   </section>
 
   <section id="tab-record" class="grow pane" hidden>
@@ -117,7 +117,7 @@
     <p id="outnote" class="soft" role="status"></p>
     <button id="outgo" class="big go" hidden></button>
     <div id="outs"></div>
-    <button id="songname" class="link" hidden>Rename this recording</button>
+    <button id="songname" class="link" aria-label="Rename this recording" hidden>Rename</button>
     <div class="head small rule"><h2>When you solo a part</h2></div>
     <p class="soft">How loud the rest are on Low and Mid. The same for every song.</p>
     <label class="behind"><span>Low</span><input id="setlow" type="range" min="-30" max="-3" step="1"><output class="read num" id="islow"></output></label>
@@ -155,7 +155,7 @@
 
 <div id="tonesheet" class="over" hidden>
   <button class="shade" id="toneshade" aria-label="Close"></button>
-  <div class="card" role="dialog" aria-label="Sound"><div class="head small"><h2 id="tonetitle"></h2><span class="acts"><button id="tonesolo" class="btn">Solo</button><button id="tonedone" class="link">Done</button></span></div><div id="tonepages"></div><div id="tonerows"></div>
+  <div class="card" role="dialog" aria-label="Sound"><div class="head small"><h2 id="tonetitle"></h2><span class="acts"><button id="tonesolo" class="btn" aria-label="Solo" title="Solo">S</button><button id="tonedone" class="link">Done</button></span></div><div id="tonepages"></div><div id="tonerows"></div>
     <div class="trio"><button id="toneplay" class="btn">Play</button><button id="tonebypass" class="btn">Bypass</button><button id="toneback" class="btn">Reset</button></div></div>
 </div>
 
@@ -178,7 +178,7 @@
   <div id="edstage"><div id="edlane"></div><canvas id="edpic" aria-hidden="true"></canvas></div>
   <canvas id="edstrip" aria-hidden="true"></canvas>
   <div class="edrow"><b id="edwhich"></b><div id="ednames"></div><label id="edallbox"><input id="edall" type="checkbox"><span id="edallname"></span></label></div>
-  <div class="edrow"><button id="edplay" class="btn go"></button><span id="edtime" class="num soft"></span><button id="eddivide" class="btn">Divide here</button><button id="edjoinb" class="btn">Join to the one before</button><button id="edundo" class="btn">Undo</button><button id="edsnap" class="btn">Snap to beats</button><span class="edgap"></span><button id="edout" class="btn" aria-label="Zoom out">−</button><button id="edfit" class="btn">Whole song</button><button id="edin" class="btn" aria-label="Zoom in">+</button></div>
+  <div class="edrow"><button id="edplay" class="btn go"></button><span id="edtime" class="num soft"></span><button id="eddivide" class="btn" aria-label="Divide here">Divide</button><button id="edjoinb" class="btn" aria-label="Join to the previous one">Join previous</button><button id="edundo" class="btn">Undo</button><button id="edsnap" class="btn" aria-label="Snap to beats" title="Snap to beats">Snap</button><span class="edgap"></span><button id="edout" class="btn" aria-label="Zoom out">−</button><button id="edfit" class="btn" aria-label="Fit the whole song" title="The whole song">Fit</button><button id="edin" class="btn" aria-label="Zoom in">+</button></div>
   <div class="edrow edfoot"><span id="edwhy"></span><button id="edright" class="btn">It’s right</button><span id="edsay" class="soft" role="status"></span><span class="edgap"></span><button id="edback" class="link quiet">Put back the Mini’s guess</button></div>
   <p class="soft edhint"><span>Drag a join to move it</span><span>Click a join, up in the names, to make two into one</span><span>Click anywhere to go there</span><span><kbd>S</kbd> divide</span><span><kbd>1</kbd>–<kbd>7</kbd> name</span><span><kbd>Return</kbd> or double-click: your own name</span><span><kbd>Delete</kbd> join to the one before</span><span><kbd>Space</kbd> play, pause</span><span><kbd>↑</kbd><kbd>↓</kbd> section</span><span><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom</span><span><kbd>⌘ Z</kbd> undo</span><span><kbd>Shift</kbd> while dragging: ignore the beat</span></p>
 </div>

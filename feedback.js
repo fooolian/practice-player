@@ -6,7 +6,7 @@
 const Feedback=(()=>{
   const REST=[['Silent',',',0],['Low','.',10**(-18/20)],['Mid','/',10**(-10/20)]], LETTERS='acdfghij', box=$('feedback'), pic=$('fbpic');
   /* An item may also have a version from before (was: as many files again; now: what to call the new one). B goes from one to the other as it plays. */
-  let old=false, batches=[], items=[], theirs=[], queue=kept('feedback-unsent')||[], open=false, n=0, playing=false, solo=0, rest=0, boost=6, out=null, master=null, src=[], gains=[], began=0, from=0, turn=0, sound=null, held=null, sending=false, last=0;
+  let old=true, batches=[], items=[], theirs=[], queue=kept('feedback-unsent')||[], open=false, n=0, playing=false, solo=0, rest=0, boost=6, out=null, master=null, src=[], gains=[], began=0, from=0, turn=0, sound=null, held=null, sending=false, last=0;
   const cache=new Map(), T=s=>mmss(Math.max(0,s)), it=()=>items[n], parts=i=>i?.parts||[], len=()=>it().b-it().a, pos=()=>playing?(from+Math.max(0,out.currentTime-began))%len():from, say=t=>{$('fbsay').textContent=t};
   /* What's been answered: what the Mini has, and what's still on its way there. */
   const notes=()=>{const m=new Map(theirs.map(z=>[z.id,z]));for(const z of queue)if(z.gone)m.delete(z.gone);else m.set(z.id,z);return [...m.values()]};
@@ -44,10 +44,10 @@ const Feedback=(()=>{
   }
   function stop(){from=pos();turn++;playing=false;halt();draw()}
   function goTo(i){
-    i=Math.max(0,Math.min(items.length-1,i)); if(!it()||i===n) return; const p=playing, old=parts(it()).join(); turn++; halt(); playing=false; from=0; n=i; sound=null; if(parts(it()).join()!==old) solo=0; say(''); shut();
+    i=Math.max(0,Math.min(items.length-1,i)); if(!it()||i===n) return; const p=playing, same=parts(it()).join(); turn++; halt(); playing=false; from=0; n=i; old=true; sound=null; if(parts(it()).join()!==same) solo=0; say(''); shut();
     if(p)start();else{draw();load(n)?.catch(()=>{})}
   }
-  const pick=k=>{if(k>parts(it()).length)return;solo=k===solo?0:k;mixIt()};
+  const pick=k=>{if(k>parts(it()).length)return;solo=k===solo?0:k;old=true;mixIt()}; // old: hearing the version from before. Every loop and every part begins with it, so there's something to compare with; B switches
   /* ---- answers ---- */
   let lastId=0; const here=()=>({id:String(lastId=Math.max(Date.now(),lastId+1)),loop:it().id,song:it().song||'',at:+(it().a+pos()).toFixed(2),part:(solo?parts(it())[solo-1]:'All')+(old&&it().was?' (before)':''),rest:solo?REST[rest][0]:''});
   const choices=()=>it().answers?.length?it().answers.slice(0,LETTERS.length).map((a,k)=>[LETTERS[k],a]):[['y','Fine'],['n','Not right']], answer=text=>put({...here(),text},'Saved: '+text);
@@ -62,7 +62,7 @@ const Feedback=(()=>{
     if(!open) return; const l=it(), all=notes(), w=waiting(); $('fbcount').textContent=!items.length?'':w?`${w} of ${items.length} to do`:'All answered'; $('fbmain').hidden=!l; $('fbnone').hidden=!!l; if(!l){$('fblist').replaceChildren();return}
     $('fbtitle').textContent=(l.song||l.name||'')+', '+T(l.a)+' to '+T(l.b); $('fbask').replaceChildren(...(l.ask||[]).map(q=>el('li',{textContent:q})));
     $('fbplay').replaceChildren(el('kbd',{textContent:'Space'}),playing?'Stop':'Play'); $('fbstate').textContent=solo?`${parts(l)[solo-1]}, the rest ${REST[rest][0].toLowerCase()}, ${sign(boost)} dB`:'All parts';
-    $('fbparts').replaceChildren(...['All',...parts(l)].map((p,k)=>key(k,p,solo===k,()=>k?pick(k):(solo=0,mixIt())))); $('fbrest').hidden=!solo; $('fbrest').replaceChildren(...REST.map((r,k)=>key(r[1],'The rest '+r[0].toLowerCase(),rest===k,()=>{rest=k;mixIt()})));
+    $('fbparts').replaceChildren(...['All',...parts(l)].map((p,k)=>key(k,p,solo===k,()=>pick(k)))); $('fbrest').hidden=!solo; $('fbrest').replaceChildren(...REST.map((r,k)=>key(r[1],'The rest '+r[0].toLowerCase(),rest===k,()=>{rest=k;mixIt()})));
     $('fbanswers').replaceChildren(...choices().map(([k,t])=>key(k.toUpperCase(),t,null,()=>answer(t))),key('T','Type a note',null,()=>write()),...(lastSaid()?[key('E','Edit the last one',null,again)]:[]));
     $('fbflip').hidden=!l.was; if(l.was){$('fbflip').replaceChildren(el('kbd',{textContent:'B'}),old?'Hearing: before':'Hearing: '+(l.now||'after'));press($('fbflip'),old)}
     const rows=[]; let k=0; for(const b of batches){if(b.title)rows.push(el('h3',{textContent:b.title}));let of='';for(const q of b.items){const i=k++;if((q.song||'')!==of){of=q.song||'';rows.push(el('h4',{textContent:of}))}
@@ -82,11 +82,11 @@ const Feedback=(()=>{
   /* ---- opening and closing ---- */
   function show(){
     if(open||live||!wide.matches) return; quietSong(); hushNote(); open=true; box.hidden=false;
-    out=new AudioContext({sampleRate:RATE}); master=out.createGain(); master.connect(out.destination); playing=false; from=0; sound=null; solo=0; const done=new Set(notes().map(z=>z.loop)), k=items.findIndex(i=>!done.has(i.id)); n=k<0?0:k; say(''); shut(); draw(); requestAnimationFrame(tick); if(it())load(n)?.catch(()=>say('Can’t reach the Mini. Is Tailscale on?')); look(); log('feedback opened: '+waiting()+' to do'); box.focus({preventScroll:true});
+    out=new AudioContext({sampleRate:RATE}); master=out.createGain(); master.connect(out.destination); playing=false; from=0; sound=null; solo=0; old=true; const done=new Set(notes().map(z=>z.loop)), k=items.findIndex(i=>!done.has(i.id)); n=k<0?0:k; say(''); shut(); draw(); requestAnimationFrame(tick); if(it())load(n)?.catch(()=>say('Can’t reach the Mini. Is Tailscale on?')); look(); log('feedback opened: '+waiting()+' to do'); box.focus({preventScroll:true});
   }
   function close(){if(!open)return;turn++;halt();playing=false;open=false;shut();box.hidden=true;cache.clear();sound=null;const o=out;out=null;o?.close().catch(()=>{});badge()}
   const jog=s=>{const t=Math.max(0,pos()+s)%len();if(playing)start(t);else{from=t;draw()}}, loud=d=>{boost=Math.max(-12,Math.min(18,boost+d));mixIt()};
-  const DO={' ':()=>playing?stop():start(from),Enter:()=>start(0),ArrowUp:()=>goTo(n-1),ArrowDown:()=>goTo(n+1),ArrowLeft:()=>jog(-1),ArrowRight:()=>jog(1),t:()=>write(),e:()=>again(),b:()=>{if(it().was){old=!old;mixIt()}},0:()=>{solo=0;mixIt()},'+':()=>loud(3),'=':()=>loud(3),'-':()=>loud(-3)};
+  const DO={' ':()=>playing?stop():start(from),Enter:()=>start(0),ArrowUp:()=>goTo(n-1),ArrowDown:()=>goTo(n+1),ArrowLeft:()=>jog(-1),ArrowRight:()=>jog(1),t:()=>write(),e:()=>again(),b:()=>{if(it().was){old=!old;mixIt()}},0:()=>pick(0),'+':()=>loud(3),'=':()=>loud(3),'-':()=>loud(-3)};
   REST.forEach((r,k)=>DO[r[1]]=()=>{rest=k;mixIt()}); for(let k=1;k<10;k++)DO[k]=()=>pick(k);
   /* Before the player's own keys and the section editor's, so none of them hear anything while this is open. (This file is loaded before edit.js.) */
   addEventListener('keydown',e=>{

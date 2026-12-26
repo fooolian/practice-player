@@ -15,6 +15,9 @@ const Learn=(()=>{
   const which=l=>{let h=2166136261;for(const c of [...l].sort().join('|'))h=Math.imul(h^c.codePointAt(0),16777619)>>>0;return 'line:'+h.toString(16).padStart(8,'0')};
   function usual(l){
     try{const own=JSON.parse(shelfNow()[which(l)]?.[1]||'null');if(Array.isArray(own)&&own.length===l.length&&l.every(n=>own.includes(n)))return own}catch(e){}
+    return builtIn(l);
+  }
+  function builtIn(l){ // before anybody has been moved
     const line=LINES.find(x=>x.length===l.length&&x.every(n=>l.some(m=>plainName(m)===n))); if(line) return line.map(n=>l.find(m=>plainName(m)===n));
     const top=l.find(n=>MELODY.test(n)||MELODY.test(partLabel(n)))||l[0], high=[top,...l.filter(n=>n!==top)]; return general(l.length).map(i=>high[i]); // the song has them highest first
   }
@@ -23,8 +26,16 @@ const Learn=(()=>{
   const places=()=>{const l=singers(),at=spread(usual(l));return Object.fromEntries(l.map(n=>[n,byHand(n)?my.mix[n].pan:at[n]]))};
   const inOrder=at=>Object.keys(at).sort((a,b)=>at[a]-at[b]);
   function stand(at){for(const n in at)mix(n).pan=at[n];plain=false;shelve({[which(singers())]:JSON.stringify(inOrder(at))});mixed()}
-  const flipped=()=>{const at=places();for(const n in at)at[n]=-at[n]||0;stand(at)};
-  $('lineup').onclick=()=>{const at=spread(usual(singers()));for(const n in at)mix(n).pan=at[n];plain=false;mixed()}; $('lineflip').onclick=flipped;
+  /* Flip is a switch: lit while left and right are the other way round. It stays lit until it's tapped again, so somebody moved or swapped meanwhile is turned round with the rest.
+     Kept in the mix (my.mix['*flip']), so it's this song's, goes to your other devices, and Reset all puts it out. A song with nothing kept (from before version 33, or new and standing as the last one did)
+     counts as flipped if everybody stands exactly the other way round from the line-up below. pan: ask for the Pan page, where nobody stands anywhere until they've been put there. */
+  const FLIP='*flip';
+  function turned(pan){
+    if(!group()||pan&&!singers().some(byHand)) return false; const k=my.mix?.[FLIP]; if(k) return !!k.on;
+    return inOrder(places()).join()===builtIn(singers()).reverse().join();
+  }
+  const flipped=()=>{const on=!turned(),at=places();for(const n in at)at[n]=-at[n]||0;my.mix[FLIP]={on};stand(at)};
+  $('lineup').onclick=()=>{const was=inOrder(places()).join(),at=spread(usual(singers()));for(const n in at)mix(n).pan=at[n];if(inOrder(at).join()!==was)delete my.mix[FLIP];plain=false;mixed()}; $('lineflip').onclick=flipped;
 
   /* ---- listening first ----
      The player's own sound plays any track of the set straight away, worked out the same way as made.py does it: each voice as one channel, with the power it has where the song has it, then put in its place.
@@ -73,11 +84,11 @@ const Learn=(()=>{
   function shut(){quiet();$('learnsheet').hidden=true;clearTimeout(wait)}
   $('learndone').onclick=$('learnshade').onclick=shut;
   function draw(){
-    if(!shown()||!group()) return; const at=places(), set=changed(), rows=[];
+    if(!shown()||!group()) return; const at=places(), set=changed(), rows=[], turn=el('button',{className:'btn',id:'learnflip',textContent:'Flip',ariaLabel:'Flip left and right',title:'Left and right the other way round',onclick:()=>{held=null;flipped();draw()}}); press(turn,turned());
     const title=el('input',{type:'text',value:name,maxLength:80,ariaLabel:'Name on the files',autocapitalize:'words'}); title.oninput=()=>{name=title.value;status()}; title.onkeydown=e=>{if(e.key==='Enter')title.blur()};
     rows.push(el('label',{className:'field'},el('span',{className:'soft',textContent:'Name on the files'}),title));
     const line=inOrder(at).map(n=>{const b=el('button',{className:'stander',ariaLabel:`${partLabel(n)}, ${at[n]?(at[n]<0?'left ':'right ')+Math.abs(at[n]):'middle'}`,onclick:()=>{if(held===null)held=n;else{if(held!==n){const p=places();[p[n],p[held]]=[p[held],p[n]];held=null;stand(p)}held=null}draw()}},el('b',{textContent:partLabel(n)}),el('small',{textContent:at[n]?(at[n]<0?'L ':'R ')+Math.abs(at[n]):'middle'}));press(b,held===n);b.style.setProperty('--c',hue(n));return b});
-    rows.push(el('div',{className:'field'},el('div',{className:'head'},el('span',{textContent:'Where they stand'}),el('button',{className:'btn',id:'learnflip',textContent:'Flip',onclick:()=>{held=null;flipped();draw()}})),
+    rows.push(el('div',{className:'field'},el('div',{className:'head'},el('span',{textContent:'Where they stand'}),turn),
       el('div',{className:'standers'},...line), el('span',{className:'soft',textContent:held?`Now tap who ${partLabel(held)} swaps with.`:'Tap two to swap them. That moves them in Pan too.'})));
     rows.push(el('div',{className:'field'},el('span',{textContent:'A track for'}),el('div',{className:'chips'},...singers().map(n=>chip(partLabel(n),!off.has(n),()=>{off.has(n)?off.delete(n):off.add(n);draw()},hue(n)))), el('span',{className:'soft',textContent:`That part in the middle, the rest at ${sign(levels.low)} dB (your Low). And always a full mix.`})));
     const tick=(k,t,s)=>{const i=el('input',{type:'checkbox',checked:choice[k],onchange:()=>{choice[k]=i.checked;kept('learn',choice);drawTry();status()}});return el('label',{className:'line'},el('span',{},t,el('small',{className:'soft',textContent:s})),i)};
@@ -105,5 +116,5 @@ const Learn=(()=>{
       if(r.ok){log(`asked for ${count()} learning tracks`);says='';job={state:'waiting'};looks=0;clearTimeout(wait);wait=setTimeout(look,700)} else says=r.status===404?'The Mini doesn’t have this song any more.':r.status===429?'The Mini has ten sets waiting already.':r.status===507?'The Mini is short of space.':'The Mini didn’t understand that. Open the song again and try once more.'}
     catch(e){log('learning tracks: '+e.message);says='Can’t reach the Mini. Is Tailscale on?'} sending=false; status();
   };
-  return {open,group,weigh,places,usual,row:make=>group()?[make('Learning tracks','A full mix, and one for each part',open)]:[]};
+  return {open,group,weigh,places,usual,turned,row:make=>group()?[make('Learning tracks','A full mix, and one for each part',open)]:[]};
 })();

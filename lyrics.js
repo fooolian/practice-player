@@ -35,8 +35,8 @@ function drawWords(){
   if(!onView('lyrics')) tapping=null;
   const w=words(), any=w.some(l=>l.a!==null), left=w.filter(l=>l.a===null).length; wasLine=-2;
   pieces=[]; $('wordlist').replaceChildren(...w.map((l,i)=>el('button',{className:'line1'+(l.a===null?' untimed':''),textContent:l.text,onclick:()=>{if(tapping!==null||l.a===null||busy)return;letGo=0;const p=settings.loop;if(p&&(l.a<p[0]||l.a>=p[1]))settings.loop=null;land(l.a);follow1(true)}})));
-  $('nowords').hidden=!!w.length; $('fixwords').textContent=w.length?'Correct the words':'Add words'; $('fixwords').disabled=song===EXAMPLE&&!w.length;
-  $('tapalong').hidden=!w.length||tapping!==null; $('tapalong').textContent=any&&!left?'Time them again':left&&any?`Time the other ${left}`:'Time the words'; $('loopline').hidden=!any||tapping!==null; $('fixwords').hidden=tapping!==null;
+  $('nowords').hidden=!!w.length; $('fixwords').textContent=w.length?'Edit words':'Add words'; $('fixwords').disabled=song===EXAMPLE&&!w.length;
+  $('tapalong').hidden=!w.length||tapping!==null; $('tapalong').textContent=any&&!left?'Retime':left&&any?`Time ${left} more`:'Time words'; $('loopline').hidden=!any||tapping!==null; $('fixwords').hidden=tapping!==null;
   $('tapbar').hidden=tapping===null; $('lateearly').hidden=!any||tapping!==null; follow1(true);
 }
 /* Marks the line being sung and keeps it in view, unless you've just scrolled somewhere yourself. */
