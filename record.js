@@ -23,7 +23,7 @@ const slotOf=n=>slots.find(s=>s.part===n), reviewing=n=>review&&review.take.part
 const guideLevel=()=>guide.on?dB(guide.vol):0;
 /* Where a take plays, the original is silent; everywhere else it carries on. */
 function masks(){
-  lanes.forEach((o,i)=>{const n=parts[i],s=slotOf(n),h=reviewing(n),want=s&&!plain&&live?.part!==n&&h!=='orig'&&h!=='both'?[s.from,s.from+s.long]:[0,0]; if(o.mask===want.join())return; o.mask=want.join(); if(node)for(const c of [i*2,i*2+1])node.mask(c,...want)});
+  lanes.forEach((o,i)=>{const n=parts[i],s=slotOf(n),h=reviewing(n),want=s&&!plain&&!trial&&live?.part!==n&&h!=='orig'&&h!=='both'?[s.from,s.from+s.long]:[0,0]; if(o.mask===want.join())return; o.mask=want.join(); if(node)for(const c of [i*2,i*2+1])node.mask(c,...want)});
 }
 async function placeTake(t){
   const s=slotOf(t.part)||slots.find(s=>!s.part); if(!s) return false; const n=node, f=await fitTake(t); if(n!==node||!t.used) return true;
@@ -340,6 +340,7 @@ const nudgeRow=(t,after)=>{const text=()=>t.nudge?Math.abs(t.nudge)+' ms '+(t.nu
 let nudging=0;
 const fmt=r=>mmss(r.a)+' to '+mmss(r.b);
 const clickWords=()=>(click.when==='off'?'Off':(click.when==='count'?'Count-in only':'All the way through')+`, ${Math.round(bpm()*(length?settings.speed/100:1))} bpm, ${beatsIn()} in a bar`);
+const cols=(...x)=>el('div',{className:'recpane cols'},...x); // two columns on a phone on its side
 function drawRecord(){
   if(tab!=='record'||!song){$('recfoot').hidden=true;$('tabs').hidden=false;$('back').disabled=false;return}
   for(const [id,v] of [['recready','ready'],['reclive','live'],['recdone','done'],['recmeasure','measure']]) $(id).hidden=rview!==v;
@@ -347,7 +348,7 @@ function drawRecord(){
   if(rview==='ready'){
     const r=rangeNow(), p=partNow(), rs=ranges(), kept=$('recready').scrollTop, n=click.when==='off'?0:click.bars*beatsIn();
     const strip=el('canvas',{id:'recstrip',onclick:e=>{if(first||busy)return;const q=strip.getBoundingClientRect();if(settings.loop)settings.loop=null;if(secs().length>1)recRange='sec';jump((e.clientX-q.left)/q.width*length);draw()}});
-    $('recready').replaceChildren(...undoRow(),
+    $('recready').replaceChildren(cols(...undoRow(),
       el('div',{className:'field'},strip,el('span',{className:'soft',textContent:first?'Empty so far. Your first take sets the length.':r.key==='all'?(song.own?'Your recording so far':'The whole song')+', '+fmt(r):r.label+', '+fmt(r)})),
       el('div',{className:'field'},el('strong',{textContent:'What are you recording?'}),el('div',{className:'chips'},...[...parts,NEW].map(n=>{const b=el('button',{className:'btn chip',onclick:()=>{recPart=n;guide.on=false;draw()}},el('i'),el('span',{textContent:n===NEW&&recName||partLabel(n)}));b.style.setProperty('--c',hue(n));press(b,n===p);return b})),
         ...(p!==NEW&&takesOf(p).length?[el('span',{className:'soft',textContent:`This will be take ${Math.max(...takesOf(p).map(t=>t.n))+1} of ${partLabel(p)}. It plays instead of the one there now, which is kept. For another voice beside it, choose New part.`})]:[])),
@@ -356,7 +357,7 @@ function drawRecord(){
       ...(theirs.includes(p)?[el('div',{className:'line'},`Hear the original ${partLabel(p).toLowerCase()} too`,flip(guide.on,()=>{guide.on=!guide.on;draw()},'Hear the original too')),...(guide.on?[fader('The original',-40,12,0,()=>guide.vol,v=>{guide.vol=v;remember('guide',{vol:v})})]:[])]:[]),
       el('div',{className:'line'},el('span',{},'Click',el('small',{textContent:clickWords()})),el('button',{className:'btn',textContent:'Set',ariaLabel:'Set the click',onclick:openClick})),
       el('div',{className:'line'},el('span',{},'Note to sing from',el('small',{textContent:noteWords()})),el('span',{className:'pair'},noteButton('all',{ariaLabel:'Hear '+noteNames(),onclick:()=>giveNotes(notesNow())},'♪ '+(notesNow().length>(spread()?2:3)?notesNow().length+' notes':noteNames())),el('button',{className:'btn',textContent:'Set',ariaLabel:'Set the note',onclick:openNote}))),
-      el('div',{className:'line'},el('span',{},'Headphones',el('small',{textContent:late.ms==null?'Not measured yet. Once per pair of headphones, for all songs':'Measured. Once per pair is enough, for all songs'})),el('button',{className:'btn',textContent:late.ms==null?'Measure':'Again',ariaLabel:'Measure the headphones',onclick:()=>{measured=null;rview='measure';if(playing)go(false);draw()}})));
+      el('div',{className:'line'},el('span',{},'Headphones',el('small',{textContent:late.ms==null?'Not measured yet. Once per pair of headphones, for all songs':'Measured. Once per pair is enough, for all songs'})),el('button',{className:'btn',textContent:late.ms==null?'Measure':'Again',ariaLabel:'Measure the headphones',onclick:()=>{measured=null;rview='measure';if(playing)go(false);draw()}}))));
     $('recready').scrollTop=kept;
     foot(el('button',{id:'rec',className:'recbtn',ariaLabel:'Record',disabled:busy,onclick:()=>record()},el('i')),el('span',{className:'soft',textContent:busy?'Opening…':n?`${n} clicks${pipe.when==='off'?'':' and your note'}, then you’re on`:pipe.when==='off'?'Starts straight away':'Your note, then you’re on'}));
   }else if(rview==='live'){
@@ -366,11 +367,11 @@ function drawRecord(){
       el('span',{className:'soft',textContent:L.open?'Tap Stop when you’ve finished':'Stops by itself at the end'})); drawLive();
   }else if(rview==='done'&&review){
     const t=review.take, own=!theirs.includes(t.part), old=takes.includes(review.was)&&review.was!==t?review.was:null;
-    $('recdone').replaceChildren(el('div',{},el('div',{className:'head'},el('h2',{textContent:`${partLabel(t.part)}, take ${t.n}`}),...(own?[el('button',{className:'link',textContent:'Rename',onclick:async()=>{await renamePart(t.part);draw()}})]:[])),el('span',{className:'soft',textContent:t.raw?'Not saved':!own?'Kept, and playing in place of the original':old?`Kept. It plays instead of take ${old.n}, which is kept too.`:'Kept, and added to the song'}),...(old?[el('button',{className:'link',textContent:`Use take ${old.n} instead`,onclick:async()=>{if(playing)await go(false);leaveTake();await useTake(old.part,old);draw()}})]:[])),el('canvas',{id:'donewave'}),
+    $('recdone').replaceChildren(cols(el('div',{},el('div',{className:'head'},el('h2',{textContent:`${partLabel(t.part)}, take ${t.n}`}),...(own?[el('button',{className:'link',textContent:'Rename',onclick:async()=>{await renamePart(t.part);draw()}})]:[])),el('span',{className:'soft',textContent:t.raw?'Not saved':!own?'Kept, and playing in place of the original':old?`Kept. It plays instead of take ${old.n}, which is kept too.`:'Kept, and added to the song'}),...(old?[el('button',{className:'link',textContent:`Use take ${old.n} instead`,onclick:async()=>{if(playing)await go(false);leaveTake();await useTake(old.part,old);draw()}})]:[])),el('canvas',{id:'donewave'}),
       field('Listen to',segs('Listen to',own?[['mine','My take'],['orig','Without it']]:[['mine','My take'],['orig','Original'],['both','Both']],review.hear,k=>{review.hear=k;mixNow();drawRecord()})),
       field('Timing, if it needs it',nudgeRow(t)), field('Your volume (0 dB matches the song)',fader('Your volume',-40,12,0,()=>t.vol,v=>{t.vol=v;mixNow();clearTimeout(volSave);volSave=setTimeout(()=>saveTake(t),300)})),
       toneLine(t.part),
-      el('span',{className:'soft',textContent:own||t.a<=.01&&t.b>=length-.05?`It covers ${fmt(t)}.`:`It covers ${fmt(t)}. The song’s own ${partLabel(t.part).toLowerCase()} carries on everywhere else.`}));
+      el('span',{className:'soft',textContent:own||t.a<=.01&&t.b>=length-.05?`It covers ${fmt(t)}.`:`It covers ${fmt(t)}. The song’s own ${partLabel(t.part).toLowerCase()} carries on everywhere else.`})));
     const playB=el('button',{id:'recplay',className:'playbtn',ariaLabel:playing?'Pause':'Play',onclick:()=>$('play').onclick()}); playB.innerHTML=`<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="${playing?'M8 5h6v24H8zM20 5h6v24h-6z':'M10 4.500v25L30 17z'}"/></svg>`;
     foot(...(own?[el('button',{id:'recnext',className:'big go',onclick:async()=>{if(playing)await go(false);leaveTake();recPart=NEW;recName=null;if(song.own)recRange='all';draw();$('recready').scrollTop=0}},'Add another part')]:[]),el('div',{className:'threes'},el('button',{id:'recbin',className:'btn out',textContent:'Bin it',onclick:async()=>{if(playing)await go(false);leaveTake();await binTake(t);draw()}}),playB,el('button',{id:'recagain',className:'btn',onclick:()=>sameAgain(t)},reddot(),el('span',{textContent:own?t.part+' again':'Again'})))); pictures();
   }else if(rview==='measure'){

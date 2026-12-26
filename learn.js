@@ -26,6 +26,40 @@ const Learn=(()=>{
   const flipped=()=>{const at=places();for(const n in at)at[n]=-at[n]||0;stand(at)};
   $('lineup').onclick=()=>{const at=spread(usual(singers()));for(const n in at)mix(n).pan=at[n];plain=false;mixed()}; $('lineflip').onclick=flipped;
 
+  /* ---- listening first ----
+     The player's own sound plays any track of the set straight away, worked out the same way as made.py does it: each voice as one channel, with the power it has where the song has it, then put in its place.
+     Change a place or how low the rest are, and you hear it at once. The files are matched for loudness more exactly, and limited. */
+  let power={}, now=null, began=null, sliding=false; // power: {part: [ll, rr, lr]}, its two channels' power and what they share; now: the track being tried; began: where you were, if this started the sound
+  function weigh(ps){power={};if(!group())return;for(const p of ps){const [l,r]=p.channels;let a=0,b=0,c=0;for(let i=0;i<l.length;i+=5){a+=l[i]*l[i];b+=r[i]*r[i];c+=l[i]*r[i]}power[p.name]=[a,b,c]}}
+  function voice(n){ // [how loud it is as one voice, and what that takes from the player's own way of making it one]
+    const [a,b,c]=power[n]||[1,1,1], p=home(n)/100, t=(p<=0?p+1:p)*Math.PI/2, C=p?Math.cos(t):0, S=p?Math.sin(t):0, share=p<0?2*C:p>0?2*S:0, u=p>0?C+S:1, v=p<0?C+S:1;
+    const all=a+b+share*c, one=u*u*a+2*u*v*c+v*v*b, loud=Math.min(4,all/Math.max(one,1e-9))*one, here=(a+2*c+b)/4; return [loud,here>loud/64?Math.sqrt(loud/here):1];
+  }
+  function level(n){
+    const {kind,part}=now, l=singers(), at=places(), sung=l.includes(n), low=10**(levels.low/20), gains=x=>kind==='predom'?x===part?1:low:kind==='missing'&&x===part?0:1;
+    const loud=l.map(x=>voice(x)[0]), still=theirs.filter(x=>!l.includes(x)).map(x=>(power[x]?.[0]||0)+(power[x]?.[1]||0)), sum=x=>x.reduce((s,y)=>s+y,0), whole=sum(loud)+sum(still), these=kind==='right'?whole/2:sum(l.map((x,i)=>loud[i]*gains(x)**2))+sum(still)*(kind==='predom'?low*low:1), even=Math.min(2,Math.sqrt(whole/Math.max(these,1e-9)));
+    if(kind==='right') return {mono:true,pan:n===part?1:-1,vol:even*(sung?voice(n)[1]*Math.SQRT1_2:1)};
+    if(!sung) return {mono:false,pan:0,vol:even*(kind==='predom'?low:1)};
+    const middle=kind==='predom'&&Math.abs(at[part])>=1?l.find(o=>o!==part&&Math.abs(at[o])<1):null, pan=kind==='predom'&&n===part?0:n===middle?at[part]:at[n]; return {mono:true,pan:pan/100,vol:even*gains(n)*voice(n)[1]};
+  }
+  const tracks=()=>[{kind:'full'},...['predom',...(choice.missing?['missing']:[]),...(choice.right?['right']:[])].flatMap(kind=>singers().filter(n=>!off.has(n)).map(part=>({kind,part})))];
+  const same=(a,b)=>a&&b&&a.kind===b.kind&&a.part===b.part, called1=t=>t.part?partLabel(t.part)+' '+t.kind:'Full mix';
+  const put=()=>tryTrack(now&&{level,own:speed==='own'&&changed()});
+  async function hear(t){
+    if(same(t,now)&&(playing||wanted)){$('play').onclick();drawTry();return} const first=!now; now=t; if(first&&began===null)began={at:pos,ours:!playing}; put(); drawTry(); if(!playing){restarts=0;await go(true)} if(first)log('trying learning tracks'); drawTry();
+  }
+  function quiet(){if(!now)return;const b=began;now=began=null;if(b?.ours){if(busy)wanted=false;(async()=>{if(playing)await go(false);if(song?.id===of&&!playing){await jump(b.at);my.pos=pos;keep();tick()}put()})()}else put()}
+  function drawTry(){
+    if(!shown()) return; const l=tracks(); if(now&&!l.some(t=>same(t,now))){now=l[0];put()}
+    const box=$('trytracks'), was=box.scrollLeft; box.replaceChildren(...l.map(t=>{const b=el('button',{className:'btn chip',ariaLabel:'Listen to '+called1(t),onclick:()=>hear(t)},el('i'),el('span',{textContent:called1(t)}));b.style.setProperty('--c',t.part?hue(t.part):'#e6e8eb');press(b,same(t,now));return b})); box.scrollLeft=was; tryTime();
+  }
+  function tryTime(){
+    const on=!!now&&(playing||wanted); $('tryshape').setAttribute('d',on?'M8 5h6v24H8zM20 5h6v24h-6z':'M10 4.500v25L30 17z'); $('tryplay').setAttribute('aria-label',on?'Pause':'Play'); if(sliding)return; $('tryseek').max=length||1; $('tryseek').value=pos; $('trytime').textContent=mmss(pos)+(secs().length>1?' '+called(here()):'');
+  }
+  setInterval(()=>{if(shown()&&!document.hidden)tryTime()},200);
+  $('tryplay').onclick=()=>hear(now||{kind:'full'}); $('tryagain').onclick=()=>{$('again').onclick();tryTime()};
+  $('tryseek').oninput=()=>{sliding=true;$('trytime').textContent=mmss(+$('tryseek').value)}; $('tryseek').onchange=()=>{sliding=false;if(!busy)land(+$('tryseek').value);tryTime()};
+
   /* ---- the sheet ---- */
   const choice={missing:false,right:false,kind:'mp3',...kept('learn')}; const KINDS=[['mp3','MP3'],['flac','FLAC'],['alac','Apple Lossless'],['wav','WAV']];
   let off=new Set(), held=null, name='', speed='set', of=null, job=null, sending=false, wait=0, says='', looks=0;
@@ -36,7 +70,7 @@ const Learn=(()=>{
   function open(){
     if(of!==song.id){off=new Set();name=tidy(song.title);of=song.id;speed='set'} held=null; job=null; says=''; sending=false; $('moresheet').hidden=true; making++; $('learnsheet').hidden=false; draw(); $('learndone').focus({preventScroll:true}); looks=0; look();
   }
-  function shut(){$('learnsheet').hidden=true;clearTimeout(wait)}
+  function shut(){quiet();$('learnsheet').hidden=true;clearTimeout(wait)}
   $('learndone').onclick=$('learnshade').onclick=shut;
   function draw(){
     if(!shown()||!group()) return; const at=places(), set=changed(), rows=[];
@@ -46,11 +80,11 @@ const Learn=(()=>{
     rows.push(el('div',{className:'field'},el('div',{className:'head'},el('span',{textContent:'Where they stand'}),el('button',{className:'btn',id:'learnflip',textContent:'Flip',onclick:()=>{held=null;flipped();draw()}})),
       el('div',{className:'standers'},...line), el('span',{className:'soft',textContent:held?`Now tap who ${partLabel(held)} swaps with.`:'Tap two to swap them. That moves them in Pan too.'})));
     rows.push(el('div',{className:'field'},el('span',{textContent:'A track for'}),el('div',{className:'chips'},...singers().map(n=>chip(partLabel(n),!off.has(n),()=>{off.has(n)?off.delete(n):off.add(n);draw()},hue(n)))), el('span',{className:'soft',textContent:`That part in the middle, the rest at ${sign(levels.low)} dB (your Low). And always a full mix.`})));
-    const tick=(k,t,s)=>{const i=el('input',{type:'checkbox',checked:choice[k],onchange:()=>{choice[k]=i.checked;kept('learn',choice);status()}});return el('label',{className:'line'},el('span',{},t,el('small',{className:'soft',textContent:s})),i)};
+    const tick=(k,t,s)=>{const i=el('input',{type:'checkbox',checked:choice[k],onchange:()=>{choice[k]=i.checked;kept('learn',choice);drawTry();status()}});return el('label',{className:'line'},el('span',{},t,el('small',{className:'soft',textContent:s})),i)};
     rows.push(el('div',{},tick('missing','Part missing too','Everybody but that part'),tick('right','Part right too','That part in the right ear, the rest in the left')));
     if(set) rows.push(seg('Speed and key',[['set',atNow().replace(/^i/,'I')],['own','Original']],speed,v=>{speed=v;draw()}));
     rows.push(seg('Kind of file',KINDS,choice.kind,v=>{choice.kind=v;kept('learn',choice);draw()}));
-    $('learnrows').replaceChildren(...rows); status();
+    $('learnrows').replaceChildren(...rows); if(now)put(); drawTry(); status();
   }
   function status(){
     const busyNow=job&&['waiting','making'].includes(job.state), n=count(); $('learngo').textContent=busyNow?'Make another set':`Make ${n} track${n>1?'s':''}${changed()&&speed==='set'?', '+atNow():''}`; $('learngo').disabled=!mini||sending||!name.trim();
@@ -71,5 +105,5 @@ const Learn=(()=>{
       if(r.ok){log(`asked for ${count()} learning tracks`);says='';job={state:'waiting'};looks=0;clearTimeout(wait);wait=setTimeout(look,700)} else says=r.status===404?'The Mini doesn’t have this song any more.':r.status===429?'The Mini has ten sets waiting already.':r.status===507?'The Mini is short of space.':'The Mini didn’t understand that. Open the song again and try once more.'}
     catch(e){log('learning tracks: '+e.message);says='Can’t reach the Mini. Is Tailscale on?'} sending=false; status();
   };
-  return {open,group,places,usual,row:make=>group()?[make('Learning tracks','A full mix, and one for each part',open)]:[]};
+  return {open,group,weigh,places,usual,row:make=>group()?[make('Learning tracks','A full mix, and one for each part',open)]:[]};
 })();

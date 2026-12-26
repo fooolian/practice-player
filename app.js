@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='31', $=id=>document.getElementById(id);
+const VERSION='32', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -7,6 +7,8 @@ const el=(tag,o={},...kids)=>{const e=Object.assign(document.createElement(tag),
 const press=(b,on)=>b.setAttribute('aria-pressed',String(!!on));
 /* A MacBook-sized window shows the song on the left and the words, or the parts, beside it. onView: is that tab on the screen? On the phone, only the one you're on. */
 const wide=matchMedia('(min-width:900px) and (min-height:500px)'), mouse=matchMedia('(hover:hover) and (pointer:fine)');
+/* A phone on its side: the looks are in style.css, under the same test. */
+const lying=matchMedia('(orientation:landscape) and (max-height:499px) and (min-width:560px)');
 const onView=t=>t===tab||wide.matches&&tab!=='record'&&(t==='song'||t==='lyrics'&&tab==='song');
 let song=null, my=null, peaks=[], tab='song', list='sections', mode='vol', from=null, busy=false, wanted=false;
 // my: what you've set for this song. {speed,semis,pos,snap,climb,loops:[{name,a,b}],sections:[{a,name}] once you've changed the Mini's guess,mix:{Drums:{vol,pan,off,tone,mine}} (tone and mine: shape.js),solo,also:[parts added to the solo],bpm,key}
@@ -34,14 +36,14 @@ const say=s=>{$('msg').textContent=s;$('msg').hidden=!s};
 let turn=0;
 async function openSong(s,at,andPlay){
   opened(s); const mine=++turn; busy=true; wanted=!!andPlay; hand=null; fine=null; const old=stopSound(); const c=startSound(); // both inside the tap
-  if(song!==s&&song?.id!==s.id){recPart=s.own?NEW:null;recName=null} song=s; my=Object.assign({speed:100,semis:0,pos:0,snap:true,climb:false,loops:[],mix:{},solo:null},s.my); my.loops=my.loops||[]; from=null; tapping=null; entered=-1; pull=null; past=[]; lost=null; dated(my); snap=things(my);
+  if(song?.id!==s.id)trial=null; if(song!==s&&song?.id!==s.id){recPart=s.own?NEW:null;recName=null} song=s; my=Object.assign({speed:100,semis:0,pos:0,snap:true,climb:false,loops:[],mix:{},solo:null},s.my); my.loops=my.loops||[]; from=null; tapping=null; entered=-1; pull=null; past=[]; lost=null; dated(my); snap=things(my);
   settings.speed=my.speed; settings.semis=my.semis; settings.loop=null; pos=at??my.pos??0; length=s.seconds; peaks=[]; lanes=[];
   $('songs').hidden=true; $('player').hidden=false; say('Opening…'); parts=[]; takes=[]; if(!live)leaveTake(); draw();
   try{
     await old; if(s===EXAMPLE) await new Promise(r=>setTimeout(r,30));
     const found=await findTakes(s).catch(e=>{log('takes: '+e.message);return {list:[],mended:0,bad:true}});
     const got=s===EXAMPLE?exampleSong():s.own?{parts:[],gain:1,peaks:[],seconds:s.seconds}:await decodeSong(s.id,p=>{if(mine===turn)say(`Opening… ${Math.round(p*100)}%`)});
-    if(mine!==turn||c!==ctx) return; peaks=got.peaks; theirs=parts=got.parts.map(p=>p.name); takes=found.list; nameParts(); fine=closeUp(got.parts); lives=whenAll(got.parts); const quiet=got.parts.length?0:3; $('seek').max=Math.floor(length);
+    if(mine!==turn||c!==ctx) return; peaks=got.peaks; theirs=parts=got.parts.map(p=>p.name); takes=found.list; nameParts(); fine=closeUp(got.parts); lives=whenAll(got.parts); Learn.weigh(got.parts); const quiet=got.parts.length?0:3; $('seek').max=Math.floor(length);
     if(!await loadParts(got,takes.filter(t=>t.used).length+1+quiet)||mine!==turn) return; const bad=await loadTakes(()=>mine===turn); if(mine!==turn) return; busy=false; mixNow(); say(found.bad?'Your takes couldn’t be read just now. They haven’t been deleted: close Groovefool and open it again.':bad||(found.mended?'Your last take was cut off. What you’d recorded has been kept.':'')); if(found.mended)setTimeout(()=>say(''),8000); media();
     if(at!==undefined&&keepLoop){settings.loop=keepLoop;keepLoop=null} if(wanted){wanted=false;await go(true)}
   }catch(e){if(mine!==turn)return;busy=wanted=false;log('opening failed: '+e.message);say('Couldn’t open this song: '+e.message+'.')}
@@ -80,7 +82,7 @@ $('again').onclick=()=>{ // like a skip-back button: this section's start, or th
 function media(){try{const m=navigator.mediaSession;m.metadata=new MediaMetadata({title:song.title,artist:song.artist||''});m.setActionHandler('play',()=>go(true));m.setActionHandler('pause',()=>go(false));m.setActionHandler('previoustrack',()=>$('again').onclick())}catch(e){}}
 function tick(){
   if($('player').hidden||!song) return; follow(); if(live){drawLive();return} reviewTick();
-  if(playing&&rounds&&my.climb&&settings.speed<100){setSpeed(Math.min(100,settings.speed+5));rounds=0}
+  if(playing&&rounds&&my.climb&&!trial&&settings.speed<100){setSpeed(Math.min(100,settings.speed+5));rounds=0}
   if(playing&&!settings.loop&&pos>=length){go(false).then(()=>{pos=0;my.pos=0})}
   if(stalled()&&!busy){log('the sound stalled');if(restarts++<2){keepLoop=settings.loop;openSong(song,pos,true)}else{seen.at=Date.now();say('The phone keeps stopping the sound. Close the player and open it again.')}}
   if(entered>=0&&hand===null&&secs().findLastIndex(s=>s.a<=pos+.01)!==entered)entered=-1;
@@ -297,8 +299,14 @@ const heard=n=>my.solo===n||(my.also||[]).includes(n);
 function join(n){const l=[my.solo,...(my.also||[])];const now=l.includes(n)?l.filter(x=>x!==n):[...l,n];my.solo=now[0]||null;my.also=now.slice(1)}
 /* How loud a part is right now (1: as recorded) and where it stands (-1 to 1), with solo, volumes and the original taken into account. */
 function level(n){const m=mix(n),alone=heard(n),solo=my.solo&&!(live&&my.solo===live.part&&!my.also?.length),on=plain||(solo?alone||behind&&!m.off:!m.off);return {vol:!on?0:plain?1:m.vol<=-40?0:10**((m.vol+(solo&&!alone?behind:0))/20),pan:(plain?home(n):m.pan)/100}}
+/* Trying a learning track before it's made (learn.js): its own mix, from the song's parts as they were made, with none of your takes, volumes or sound. trial: {level: part => {vol, pan, mono}, own: at the song's own speed and key}.
+   It has a path of its own beside each part's (sidePath in sound.js), faded in as the part's own fades out, so nothing about the usual sound is touched. */
+let trial=null;
+function tryTrack(t){const speed=!!trial?.own!==!!t?.own;trial=t;if(!ctx||!node)return;if(speed)change();mixNow()}
 function mixNow(){
-  if(!ctx) return; wetAll=Room.send(toneNow(MASTER,false)?.reverb); const set=({g,pan},vol,l)=>{g.gain.setTargetAtTime(vol,ctx.currentTime,.015);pan.pan.setTargetAtTime(l.pan,ctx.currentTime,.015)};
+  if(!ctx) return; const go=(p,v)=>p.setTargetAtTime(v,ctx.currentTime,.015); lanes.forEach((o,i)=>sidePath(o,trial&&trial.level(parts[i])));
+  if(trial){wetAll=0; for(const o of [...lanes,...slots]){go(o.g.gain,0);setTone(o,null)} if(bus){go(bus.g.gain,1);setTone(bus,null)} setHall(my.mix[HALL]); masks(); return}
+  wetAll=Room.send(toneNow(MASTER,false)?.reverb); const set=({g,pan},vol,l)=>{g.gain.setTargetAtTime(vol,ctx.currentTime,.015);pan.pan.setTargetAtTime(l.pan,ctx.currentTime,.015)};
   lanes.forEach((o,i)=>{const l=level(parts[i]);set(o,live?.part===parts[i]?guideLevel():l.vol,l);setTone(o,toneNow(parts[i],false))});
   for(const s of slots) if(!s.part)setTone(s,null);else{const l=level(s.part);set(s,plain||live?.part===s.part||reviewing(s.part)==='orig'?0:l.vol*s.gain*10**((s.take.vol<=-40?-200:s.take.vol)/20),l);setTone(s,toneNow(s.part,true),s.gain)}
   if(bus){bus.g.gain.setTargetAtTime(masterVol(),ctx.currentTime,.015);setTone(bus,toneNow(MASTER,false))}
@@ -396,7 +404,8 @@ function draw(){
   $('play').setAttribute('aria-label',wanted?'Starting when the song has opened. Tap to cancel':playing?'Pause':'Play'); $('playshape').setAttribute('d',playing||wanted?'M8 5h6v24H8zM20 5h6v24h-6z':'M10 4.500v25L30 17z'); $('play').classList.toggle('soon',busy&&wanted);
   tonePlay(); drawLoops(); drawParts(); drawWords(); drawSpeed(); tick();
 }
-wide.addEventListener('change',()=>{if(song&&!$('player').hidden)draw()});
+for(const m of [wide,lying])m.addEventListener('change',()=>{if(song&&!$('player').hidden)draw()});
+addEventListener('resize',()=>{if(song&&!$('player').hidden&&!live){if(tab==='parts'&&mode==='when')drawParts();pictures();if(onView('lyrics'))follow1(true)}}); // turned on its side, or back
 
 /* ---- keys ----
    Never while you're typing, with a sheet open or while recording. After a click, keys belong to the player; after Tab, Space and the arrows work the button or slider you're on. */

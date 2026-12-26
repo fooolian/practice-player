@@ -37,7 +37,15 @@ async function loadParts(song,room=0){
 /* ---- EQ, compressor and reverb ----
    Nothing is added until something is set, so without them the sound is exactly what it always was. In order: pan, EQ, compressor, volume. The reverb takes its share after the
    volume, so a part that's off has none. One room for everything. The sums: room.js and comp.js. Which part has what: shape.js. */
-const channel=(c,from,to=master,pan=c.createStereoPanner())=>{const [dry,mid,thru,g]=[...Array.from({length:4},()=>c.createGain())];from.connect(pan).connect(dry).connect(mid).connect(thru).connect(g).connect(to);return {pan,dry,mid,thru,g}};
+const channel=(c,from,to=master,pan=c.createStereoPanner())=>{const [dry,mid,thru,g]=[...Array.from({length:4},()=>c.createGain())];from.connect(pan).connect(dry).connect(mid).connect(thru).connect(g).connect(to);return {from,pan,dry,mid,thru,g}};
+/* A second way out for a part, straight from the song to the master, while a learning track is being tried (tryTrack in app.js). l: {vol, pan, mono}, or nothing: faded out and taken away.
+   How many channels it takes is settled before it's connected: changing that on something already playing silences it for good in Safari's engine (26 Dec 2026). */
+function sidePath(o,l){
+  const c=ctx; o.side??={}; for(const way of ['one','two']){const on=!!l&&l.mono===(way==='one'); let s=o.side[way];
+    if(on&&!s){const into=c.createGain(),pan=c.createStereoPanner(),g=c.createGain();into.channelCount=way==='one'?1:2;into.channelCountMode='explicit';g.gain.value=0;pan.pan.value=l.pan;into.connect(pan).connect(g).connect(master);o.from.connect(into);s=o.side[way]={into,g,pan}}
+    if(!s)continue; if(on){clearTimeout(s.away);s.away=0;s.pan.pan.setTargetAtTime(l.pan,c.currentTime,.015);s.g.gain.setTargetAtTime(l.vol,c.currentTime,.015)}
+    else if(!s.away){s.g.gain.setTargetAtTime(0,c.currentTime,.015);s.away=fadedOut(c,400,()=>{o.from.disconnect(s.into);s.g.disconnect();if(o.side[way]===s)delete o.side[way]})}}
+}
 let wetAll=0; // the master's reverb: so much more of every part goes to the room. Not a send from the master itself, because the room comes back through it
 let hall=null; // the room, while anything uses it: {key, name, way (in), out}
 const slide=(p,v,t=.02)=>{const now=ctx.currentTime,at=p.value;p.cancelScheduledValues(now);p.setValueAtTime(at,now);p.linearRampToValueAtTime(v,now+t)}; // a ramp that ends: while one runs, a filter is worked out afresh for every sample
@@ -78,7 +86,7 @@ const unprobe=()=>{for(const o of [...lanes,...slots,...(bus?[bus]:[])])if(o.pro
 const extras=()=>{const all=[...lanes,...slots.filter(s=>s.part)],eq=all.filter(o=>o.path),n=eq.reduce((s,o)=>s+o.path.eq.length,0),comp=all.filter(o=>o.comp).length,wet=all.filter(o=>o.sent).length;return (eq.length?`, EQ on ${eq.length} (${n} filters)`:'')+(comp?`, comp on ${comp}`:'')+(wet&&hall?`, reverb on ${wet} (${hall.name})`:'')+(bus?.path||bus?.comp?`, master ${[bus.path&&'EQ',bus.comp&&'comp'].filter(Boolean).join(' and ')}`:'')};
 /* Every change goes through here. The engine's answer sets our own clock, because Safari doesn't pass on its position messages. */
 async function change(o={}){
-  if(!node) return; const n=node,l=settings.loop,m=await n.schedule({rate:settings.speed/100,semitones:settings.semis,loopStart:l?l[0]:0,loopEnd:l?l[1]:0,...o}); if(n===node) clock=m;
+  if(!node) return; const n=node,l=settings.loop,m=await n.schedule({rate:trial?.own?1:settings.speed/100,semitones:trial?.own?0:settings.semis,loopStart:l?l[0]:0,loopEnd:l?l[1]:0,...o}); if(n===node) clock=m;
 }
 let rounds=0;
 function follow(){
