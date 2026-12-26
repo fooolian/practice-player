@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='34', $=id=>document.getElementById(id);
+const VERSION='35', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -61,7 +61,7 @@ function dated(m){if(m.when)return;m.when={};const t=things(m);for(const k in CA
 function noticeChanges(){const t=things(my);let any=false;for(const k in t)if(t[k]!==snap[k]){my.when[k]=Date.now();any=true}snap=t;if(any){my.dirty=true;carrySoon()}}
 /* Changes that came from another device, for the song that's open. */
 function takeIn(got){if(got.some(([k])=>k==='sections'||k==='loops'))past=[];for(const [k,v] of got){if(v===null)delete my[k];else my[k]=v}snap=things(my);settings.speed=my.speed;settings.semis=my.semis;if(!busy){change();mixNow()}draw()}
-$('back').onclick=async()=>{if(live)return;leaveTake();my.pos=pos;keep();clearTimeout(saving);saving=0;if(song.own&&!takes.length&&!(await allTakes().catch(()=>[1])).some(t=>t===1||t.song===song.id))await removeSong(song.id).catch(()=>{});else if(song!==EXAMPLE)await saveSong(song).catch(e=>log('not saved: '+e.message));turn++;from=null;$('player').hidden=true;$('songs').hidden=false;busy=false;stopSound();drawSongs();lookAtMini()};
+$('back').onclick=async()=>{if(live)return;Writing.stop();leaveTake();my.pos=pos;keep();clearTimeout(saving);saving=0;if(song.own&&!takes.length&&!(await allTakes().catch(()=>[1])).some(t=>t===1||t.song===song.id))await removeSong(song.id).catch(()=>{});else if(song!==EXAMPLE)await saveSong(song).catch(e=>log('not saved: '+e.message));turn++;from=null;$('player').hidden=true;$('songs').hidden=false;busy=false;stopSound();drawSongs();lookAtMini()};
 
 /* ---- playing ---- */
 let going=false, restarts=0;

@@ -26,7 +26,7 @@ async function lookAtMini(tapped){
    what changed here and takes in what changed elsewhere. 'dirty': something here hasn't reached the Mini yet. 'got': the Mini's count when we last looked. */
 let carrying=false, later=0;
 const isOpen=id=>!$('player').hidden&&song?.id===id;
-const inMiddle=()=>live||tapping!==null||hand!==null||!$('wordsheet').hidden;
+const inMiddle=()=>live||tapping!==null||hand!==null||!$('wordsheet').hidden||Writing.busy();
 async function carry(list){
   if(carrying) return; carrying=true; let took=0;
   if(live){carrying=false;return} try{for(const s of await allSongs()){const f=list.find(x=>x.id===s.id);if(!f||f.mine===undefined)continue;const m=isOpen(s.id)?my:(s.my||{});if(!m.when)dated(m);if(m.dirty||(m.got||0)!==f.mine)took+=await exchange(s.id,m)}}

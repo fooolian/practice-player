@@ -17,7 +17,7 @@ function singing(){
   if(!inside||t<l[1]-.03) return t;
   return still||ahead<=0?Math.min(t,l[1]-.04):l[0]+Math.max(0,t-l[1])%(l[1]-l[0]);
 }
-let tapping=null, wasLine=-2, letGo=0; // tapping: the next line to time, while tapping along. letGo: when you last scrolled by hand
+let tapping=null, tappedNow=[], wasLine=-2, letGo=0, byMouse=false, oneClick=0; // tapping: the next line to time, while tapping along. tappedNow: the ones you've timed this time. letGo: when you last scrolled by hand
 /* Text in, lines out. Understands "[00:12.50] words" too. A line you didn't change keeps its time. */
 function readWords(text,old){
   const out=[]; for(const raw of text.replace(/\r/g,'').split('\n')){
@@ -31,21 +31,29 @@ function readWords(text,old){
   pairs.push([n,m]); let p0=-1,q0=-1; for(const [p,q] of pairs){if(p-p0===q-q0)for(let k=1;k<q-q0;k++)out[q0+k].a=old[p0+k].a;p0=p;q0=q} // as many lines as before between two unchanged ones: they were only reworded
   return out;
 }
+/* A tap goes to a line's start, out of the loop if it isn't in there. */
+const toLine=a=>{letGo=0;const p=settings.loop;if(p&&(a<p[0]||a>=p[1]))settings.loop=null;land(a);follow1(true)};
+/* A double-click edits the line (write.js) and must not move the music, so with a mouse one click waits a moment to see if there's another. */
+function pickLine(e,i){
+  if(tapping!==null||busy) return; const a=words()[i]?.a, s=song, go1=()=>{if(a!==null&&a!==undefined&&song===s&&tapping===null&&!Writing.on())toLine(a)}; clearTimeout(oneClick);
+  if(!e.detail||!byMouse) go1(); else if(e.detail===1) oneClick=setTimeout(go1,220); else {const b=$('wordlist').children[i];Writing.start(i,b.offsetTop-$('wordlist').scrollTop)}
+}
 function drawWords(){
-  if(!onView('lyrics')) tapping=null;
+  if(!onView('lyrics')) tapping=null; $('addhere').hidden=$('editline').hidden=true;
+  if(Writing.on()){$('fixwords').textContent='Done';$('fixwords').disabled=$('fixwords').hidden=false;$('lateearly').hidden=$('tapbar').hidden=true;Writing.draw();return} $('wordbar').hidden=$('wordfind').hidden=true;
   const w=words(), any=w.some(l=>l.a!==null), left=w.filter(l=>l.a===null).length; wasLine=-2;
-  pieces=[]; $('wordlist').replaceChildren(...w.map((l,i)=>el('button',{className:'line1'+(l.a===null?' untimed':''),textContent:l.text,onclick:()=>{if(tapping!==null||l.a===null||busy)return;letGo=0;const p=settings.loop;if(p&&(l.a<p[0]||l.a>=p[1]))settings.loop=null;land(l.a);follow1(true)}})));
+  pieces=[]; $('wordlist').replaceChildren(...w.map((l,i)=>el('button',{className:'line1'+(l.a===null?' untimed':''),textContent:l.text,onclick:e=>pickLine(e,i)})));
   $('nowords').hidden=!!w.length; $('fixwords').textContent=w.length?'Edit words':'Add words'; $('fixwords').disabled=song===EXAMPLE&&!w.length;
-  $('tapalong').hidden=!w.length||tapping!==null; $('tapalong').textContent=any&&!left?'Retime':left&&any?`Time ${left} more`:'Time words'; $('loopline').hidden=!any||tapping!==null; $('fixwords').hidden=tapping!==null;
+  $('tapalong').hidden=!w.length||tapping!==null; $('tapalong').textContent=any&&!left?'Retime':left&&any?`Time ${left} more`:'Time words'; $('loopline').hidden=!any||tapping!==null; $('fixwords').hidden=tapping!==null; $('addhere').hidden=!w.length||tapping!==null; $('editline').hidden=false;
   $('tapbar').hidden=tapping===null; $('lateearly').hidden=!any||tapping!==null; follow1(true);
 }
 /* Marks the line being sung and keeps it in view, unless you've just scrolled somewhere yourself. */
 function follow1(force){
-  if(!onView('lyrics')||!song) return; const w=words(), k=tapping!==null?tapping:lineAt(singing()), box=$('wordlist'), s=secs().length>1||song.sections?.length?called(here()):''; if($('wordsec').textContent!==s)$('wordsec').textContent=s;
+  if(!onView('lyrics')||!song) return; const w=words(), k=tapping!==null?tapping:lineAt(singing()), box=$('wordlist'), s=secs().length>1||song.sections?.length?called(here()):''; if($('wordsec').textContent!==s)$('wordsec').textContent=s; if(Writing.on()){Writing.mark();return}
   if(k===wasLine&&!force){lightWord();return} if(pieces.length)box.children[wasLine]?.replaceChildren(pieces.map(g=>g.text).join('')); pieces=[]; wasLine=k;
   [...box.children].forEach((b,i)=>{b.classList.toggle('now',i===k);b.classList.toggle('past',i<k);b.ariaCurrent=i===k?'true':null;b.classList.remove('byword')});
   if(tapping===null&&k>=0) splitLine(box.children[k],k);
-  const l=settings.loop,on=k>=0&&l&&w[k].a!==null&&Math.abs(l[0]-w[k].a)<.01&&Math.abs(l[1]-lineEnd(k))<.01; press($('loopline'),on); $('loopline').disabled=!on&&k<0; for(const b of document.querySelectorAll('[data-late]'))b.disabled=k<0;
+  const l=settings.loop,on=k>=0&&l&&w[k].a!==null&&Math.abs(l[0]-w[k].a)<.01&&Math.abs(l[1]-lineEnd(k))<.01; press($('loopline'),on); $('loopline').disabled=!on&&k<0; $('editline').disabled=k<0; for(const b of document.querySelectorAll('[data-late]'))b.disabled=k<0;
   if(tapping!==null) $('tapnow').textContent=w[tapping]?'Tap as this line starts':'Done';
   const b=box.children[Math.max(0,k)]; if(b&&(force||Date.now()-letGo>4000)) box.scrollTo({top:b.offsetTop-box.clientHeight*.38+b.clientHeight/2,behavior:force||matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 }
@@ -77,24 +85,31 @@ function lightWord(){
   pieces.forEach((g,i)=>{g.e.className=i<n?'sung':i===n?'on':''});
 }
 /* Words go by too fast for the ordinary 12 looks a second. */
-(function light(){requestAnimationFrame(light);if(!playing||hand!==null||!$('editor').hidden||tapping!==null||document.hidden||!song||$('player').hidden||!onView('lyrics')||!words().length)return;follow();if(lineAt(singing())!==wasLine)follow1();else lightWord()})();
+(function light(){requestAnimationFrame(light);if(!playing||hand!==null||!$('editor').hidden||tapping!==null||document.hidden||!song||Writing.on()||$('player').hidden||!onView('lyrics')||!words().length)return;follow();if(lineAt(singing())!==wasLine)follow1();else lightWord()})();
+$('wordlist').addEventListener('pointerdown',e=>{byMouse=e.pointerType==='mouse'},{passive:true});
 for(const e of ['touchmove','wheel']) $('wordlist').addEventListener(e,()=>{letGo=Date.now()},{passive:true});
 $('loopline').onclick=()=>{const k=lineAt(singing());if($('loopline').ariaPressed==='true'){$('loopoff').onclick()}else if(k>=0){from=null;pos=words()[k].a;settings.loop=[pos,lineEnd(k)];change({active:playing,input:pos});my.pos=pos;keep()}draw()};
 document.querySelectorAll('[data-late]').forEach(b=>b.onclick=()=>{const k=lineAt(singing());if(k<0)return;const w=myWords(),lo=k?(w[k-1].a??0)+.1:0,was=[w[k].a,lineEnd(k)],l=settings.loop;w[k].a=Math.max(lo,Math.min(lineEnd(k)-.1,w[k].a+ +b.dataset.late));if(l&&Math.abs(l[0]-was[0])<.01)settings.loop=[w[k].a,l[1]];keep();land(w[k].a);follow1(true)});
 /* When the words light: under the three dots. Earlier is to the left. */
 const drawAhead=()=>{const n=Math.round(ahead*100);$('setahead').value=-n;$('isahead').textContent=n?(Math.abs(n)/100).toFixed(2)+' s '+(n>0?'early':'late'):'On time'};
 $('setahead').home=-10; $('setahead').oninput=()=>{ahead=-$('setahead').value/100;localStorage.setItem('words-ahead',ahead);drawAhead();if(song&&!$('player').hidden)follow1(true)}; drawAhead();
-/* Correcting the words */
-$('fixwords').onclick=()=>{const t=words().map(l=>l.text).join('\n');$('wordtext').value=t;$('wordback').hidden=!song.lyrics?.length||!my.lyrics;$('wordsheet').hidden=false;$('wordtext').scrollTop=0};
-$('wordcancel').onclick=()=>{$('wordsheet').hidden=true};
-$('wordsave').onclick=()=>{const w=readWords($('wordtext').value,words());if(w.length)my.lyrics=w;else if(song.lyrics?.length&&words().length)my.lyrics=[];else delete my.lyrics;$('wordsheet').hidden=true;keep();draw()};
-$('wordback').onclick=()=>{if(confirm('Put back the Mini’s words and timing? Your changes to them go.')){delete my.lyrics;$('wordsheet').hidden=true;keep();draw()}};
-/* Tapping along: the song plays, you tap as each line starts. Starts a little before the first line that has no time, or from the top. */
-$('tapalong').onclick=async()=>{
-  const w=myWords(); let i=w.findIndex(l=>l.a===null); if(i<0){if(!confirm('Time every line again? The times you have now go.')){return}w.forEach(l=>l.a=null);i=0}
-  tapping=i; settings.loop=null; land(i&&w[i-1].a!==null?Math.max(0,w[i-1].a-2):0); draw(); if(!playing) await go(true);
+/* The big box: all the words as one text, for pasting in a whole song. It opens at the line being sung. Correcting them in the panel is write.js. */
+let boxHad='';
+$('wordall').onclick=()=>{
+  const t=$('wordtext'), w=words(), k=Math.max(0,lineAt(singing())), first=w.slice(0,k).map(l=>l.text+'\n').join(''); boxHad=w.map(l=>l.text).join('\n'); $('wordsheet').hidden=false;
+  t.value=first; t.style.flex='none'; t.style.height='0'; const y=t.scrollHeight; t.style.flex=t.style.height=''; t.value=boxHad; t.setSelectionRange(first.length,first.length); t.scrollTop=k?Math.max(0,y-t.clientHeight*.38):0; // how far down that line is, measured with only the words before it
 };
+const shutBox=()=>{$('wordtext').blur();$('wordsheet').hidden=true;Writing.fit()};
+$('wordcancel').onclick=()=>{if($('wordtext').value===boxHad||confirm('Leave without saving what you changed here?'))shutBox()};
+$('wordsave').onclick=()=>{const w=readWords($('wordtext').value,words());if($('wordtext').value===boxHad){shutBox();return}if(w.length)my.lyrics=w;else if(song.lyrics?.length&&words().length)my.lyrics=[];else delete my.lyrics;shutBox();keep();draw()};
+$('wordtext').onfocus=$('wordtext').onblur=()=>setTimeout(Writing.fit);
+/* Tapping along: the song plays, you tap as each line starts. Only lines without a time: with some missing here and there, it goes from one lot to the next, starting a little before each. */
+const comesIn=i=>{const w=words(),p=i?w[i-1].a:null,near=Writing.near(w[i].text);return Math.max(0,p===null?0:p-2,near===undefined?0:near-8)}; // from just before the line above, or not long before where the music was when you put the words in
+async function timeThose(i){
+  Writing.stop(); const w=myWords(); while(i>0&&w[i-1].a===null)i--; if(!w[i]||w[i].a!==null) return; tapping=i; tappedNow=[]; settings.loop=null; land(comesIn(i)); draw(); if(!playing) await go(true);
+}
+$('tapalong').onclick=()=>{const w=words(); let i=w.findIndex(l=>l.a===null); if(i<0){if(!confirm('Time every line again? The times you have now go.'))return;myWords().forEach(l=>l.a=null);i=0} return timeThose(i)};
 $('tapnow').onclick=()=>{if(tapping===null)return;const w=myWords(),t=Math.max(0,pos-.12*settings.speed/100);if(tapping&&w[tapping-1].a!==null&&t<w[tapping-1].a+.15)return; // a finger comes a little after the ear
-  w[tapping].a=+t.toFixed(2);keep();tapping++;while(tapping<w.length&&w[tapping].a!==null)tapping++;if(tapping>=w.length){tapping=null;draw()}else{letGo=0;follow1()}};
-$('tapback').onclick=()=>{if(tapping===null)return;const w=myWords();if(tapping){tapping--;w[tapping].a=null;keep();land(Math.max(0,(tapping&&w[tapping-1].a||0)-1.5))}else land(0);letGo=0;follow1(true)};
+  w[tapping].a=+t.toFixed(2);keep();tappedNow.push(tapping);const next=tapping+1;tapping=next;while(tapping<w.length&&w[tapping].a!==null)tapping++;if(tapping>=w.length){tapping=null;draw()}else{letGo=0;if(tapping>next&&comesIn(tapping)>pos+3)land(comesIn(tapping));else follow1()}};
+$('tapback').onclick=()=>{if(tapping===null)return;const w=myWords(),k=tappedNow.pop();if(k!==undefined){tapping=k;w[k].a=null;keep();land(Math.max(0,(k&&w[k-1].a||0)-1.5))}else land(comesIn(tapping));letGo=0;follow1(true)}; // never takes away a time you didn't just tap
 $('tapstop').onclick=()=>{tapping=null;go(false);draw()};
