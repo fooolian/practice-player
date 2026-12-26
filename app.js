@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='33', $=id=>document.getElementById(id);
+const VERSION='34', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -125,7 +125,7 @@ function closeView(){
   g.fillStyle='#fff'; g.fillRect(w/2-1,0,2,h); drawKnobs(g,w,h,x);
 }
 /* Smooth while playing: the close-up moves too fast for the ordinary 12 times a second. */
-(function smooth(){requestAnimationFrame(smooth);if(playing&&hand===null&&onView('song')&&!$('player').hidden&&!document.hidden){follow();closeView()}})();
+(function smooth(){requestAnimationFrame(smooth);if(playing&&hand===null&&onView('song')&&!$('player').hidden&&!document.hidden&&$('editor').hidden){follow();closeView()}})();
 /* A finger, or two to zoom. Inside a loop the close-up stops at the loop's ends, so a small slide can't lose it. */
 function fingers(box,{start,move,two,done}){
   const down=new Map(); let zoomed=false;

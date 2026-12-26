@@ -77,7 +77,7 @@ function lightWord(){
   pieces.forEach((g,i)=>{g.e.className=i<n?'sung':i===n?'on':''});
 }
 /* Words go by too fast for the ordinary 12 looks a second. */
-(function light(){requestAnimationFrame(light);if(!playing||hand!==null||tapping!==null||document.hidden||!song||$('player').hidden||!onView('lyrics')||!words().length)return;follow();if(lineAt(singing())!==wasLine)follow1();else lightWord()})();
+(function light(){requestAnimationFrame(light);if(!playing||hand!==null||!$('editor').hidden||tapping!==null||document.hidden||!song||$('player').hidden||!onView('lyrics')||!words().length)return;follow();if(lineAt(singing())!==wasLine)follow1();else lightWord()})();
 for(const e of ['touchmove','wheel']) $('wordlist').addEventListener(e,()=>{letGo=Date.now()},{passive:true});
 $('loopline').onclick=()=>{const k=lineAt(singing());if($('loopline').ariaPressed==='true'){$('loopoff').onclick()}else if(k>=0){from=null;pos=words()[k].a;settings.loop=[pos,lineEnd(k)];change({active:playing,input:pos});my.pos=pos;keep()}draw()};
 document.querySelectorAll('[data-late]').forEach(b=>b.onclick=()=>{const k=lineAt(singing());if(k<0)return;const w=myWords(),lo=k?(w[k-1].a??0)+.1:0,was=[w[k].a,lineEnd(k)],l=settings.loop;w[k].a=Math.max(lo,Math.min(lineEnd(k)-.1,w[k].a+ +b.dataset.late));if(l&&Math.abs(l[0]-was[0])<.01)settings.loop=[w[k].a,l[1]];keep();land(w[k].a);follow1(true)});
