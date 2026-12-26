@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='28', $=id=>document.getElementById(id);
+const VERSION='29', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -63,6 +63,8 @@ $('back').onclick=async()=>{if(live)return;leaveTake();my.pos=pos;keep();clearTi
 
 /* ---- playing ---- */
 let going=false, restarts=0;
+/* For Feedback, which has a sound of its own. */
+const quietSong=()=>{if(busy)wanted=false;else if(going)setTimeout(quietSong,200);else if(playing)go(false)};
 async function go(on=!playing){
   if(busy||going||!song||live) return; if(on&&!length){say('Nothing recorded yet.');setTimeout(()=>say(''),3000);return} going=true;
   try{
@@ -296,15 +298,25 @@ function join(n){const l=[my.solo,...(my.also||[])];const now=l.includes(n)?l.fi
 /* How loud a part is right now (1: as recorded) and where it stands (-1 to 1), with solo, volumes and the original taken into account. */
 function level(n){const m=mix(n),alone=heard(n),solo=my.solo&&!(live&&my.solo===live.part&&!my.also?.length),on=plain||(solo?alone||behind&&!m.off:!m.off);return {vol:!on?0:plain?1:m.vol<=-40?0:10**((m.vol+(solo&&!alone?behind:0))/20),pan:(plain?home(n):m.pan)/100}}
 function mixNow(){
-  if(!ctx) return; const set=({g,pan},vol,l)=>{g.gain.setTargetAtTime(vol,ctx.currentTime,.015);pan.pan.setTargetAtTime(l.pan,ctx.currentTime,.015)};
+  if(!ctx) return; wetAll=Room.send(toneNow(MASTER,false)?.reverb); const set=({g,pan},vol,l)=>{g.gain.setTargetAtTime(vol,ctx.currentTime,.015);pan.pan.setTargetAtTime(l.pan,ctx.currentTime,.015)};
   lanes.forEach((o,i)=>{const l=level(parts[i]);set(o,live?.part===parts[i]?guideLevel():l.vol,l);setTone(o,toneNow(parts[i],false))});
   for(const s of slots) if(!s.part)setTone(s,null);else{const l=level(s.part);set(s,plain||live?.part===s.part||reviewing(s.part)==='orig'?0:l.vol*s.gain*10**((s.take.vol<=-40?-200:s.take.vol)/20),l);setTone(s,toneNow(s.part,true),s.gain)}
+  if(bus){bus.g.gain.setTargetAtTime(masterVol(),ctx.currentTime,.015);setTone(bus,toneNow(MASTER,false))}
   setHall(my.mix[HALL]);
   masks();
 }
+/* The master: everything together, after the parts and the room, before the click and the notes to sing from. Its sound is kept as a part's is (shape.js). */
+const masterVol=()=>{const v=my.mix[MASTER]?.vol||0;return plain||!v?1:v<=-40?0:10**(v/20)};
+function masterRow(){
+  const v=()=>my.mix[MASTER]?.vol||0, says=()=>v()<=-40?'Off':sign(v())+' dB', put=x=>{plain=false;press($('original'),false);mix(MASTER).vol=x;slide.value=x;read.textContent=says();mixed(false)}, said=toneWords(MASTER,false);
+  const name=el('button',{className:'name',onclick:()=>openTone(MASTER,false)},el('i'),el('span',{},el('b',{textContent:'Master'}))), slide=el('input',{type:'range',min:-40,max:6,step:1,ariaLabel:'Master volume',value:v()}), read=el('button',{className:'read num',textContent:says(),ariaLabel:'Put the master back',onclick:()=>put(0)});
+  slide.value=v(); slide.home=0; slide.oninput=()=>put(+slide.value); const by=d=>el('button',{className:'step',textContent:d<0?'−':'+',ariaLabel:'Master'+(d<0?' 1 dB quieter':' 1 dB louder'),onclick:()=>put(Math.max(-40,Math.min(6,v()+d)))});
+  const fx=el('button',{className:'solo',textContent:'FX',ariaLabel:'EQ, compressor and reverb for everything'+(said?': '+said:''),onclick:()=>openTone(MASTER,false)}); press(fx,!!said);
+  const d=el('div',{className:'part steps master'},name,el('div',{className:'stepper'},by(-1),slide,by(1)),read,fx); d.style.setProperty('--c','#e6e8eb'); return d;
+}
 function mixed(redraw=true){mixNow();keep();if(redraw)drawParts()}
 function drawParts(){
-  document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); document.querySelectorAll('[data-behind]').forEach(b=>press(b,b.dataset.behind===rest)); drawLevel(); $('behind').hidden=!my.solo; $('calm').hidden=!!my.solo||mode==='takes'; $('original').hidden=!theirs.length; $('mypart').hidden=mode!=='takes'; if(mode==='sound'){$('parts').replaceChildren(...parts.map(toneRow));return} if(mode==='takes'){$('behind').hidden=true;$('parts').replaceChildren(...parts.map(takeRow),...undoRow());return}
+  document.querySelectorAll('[data-mode]').forEach(b=>press(b,b.dataset.mode===mode)); press($('original'),plain); document.querySelectorAll('[data-behind]').forEach(b=>press(b,b.dataset.behind===rest)); drawLevel(); $('behind').hidden=!my.solo; $('calm').hidden=!!my.solo||mode==='takes'; $('original').hidden=!theirs.length; $('mypart').hidden=mode!=='takes'; if(mode==='sound'){$('parts').replaceChildren(...parts.map(toneRow),toneRow(MASTER));return} if(mode==='takes'){$('behind').hidden=true;$('parts').replaceChildren(...parts.map(takeRow),...undoRow());return}
   const pan=mode==='pan', when=mode==='when', reads=m=>pan?(m.pan?(m.pan<0?'L ':'R ')+Math.abs(m.pan):'0'):m.vol<=-40?'Off':sign(m.vol)+' dB';
   $('parts').replaceChildren(...parts.map(n=>{
     const m=mix(n),low=!plain&&my.solo&&!heard(n)&&behind&&!m.off,on=plain||(my.solo?heard(n)||low:!m.off),read=el('button',{className:'read num',textContent:reads(m),ariaLabel:`Put ${n} back`,onclick:()=>{plain=false;m[mode]=pan?home(n):0;mixed()}});
@@ -312,7 +324,7 @@ function drawParts(){
     const slide=el('input',{type:'range',min:pan?-100:-40,max:pan?100:6,step:1,ariaLabel:n+(pan?' pan':' volume')}); slide.value=m[mode]; slide.home=pan?home(n):0; slide.oninput=()=>{plain=false;press($('original'),false);m[mode]=+slide.value;read.textContent=reads(m);mixed(false)};
     const by=d=>el('button',{className:'step',textContent:d<0?'−':'+',ariaLabel:n+(d<0?' 1 dB quieter':' 1 dB louder'),onclick:()=>{slide.value=+slide.value+d;slide.oninput()}});
     const solo=el('button',{className:'solo',textContent:'Solo',onclick:()=>{plain=false;my.solo=my.solo===n?null:n;my.also=[];mixed()}}); press(solo,my.solo===n);
-    const d=el('div',{className:'part'+(on?low?' low':'':' off')+(when?' when':pan?'':' steps')},name,...(when?strip(n):[pan?el('div',{className:'lr'},'L',slide,'R'):el('div',{className:'stepper'},by(-1),slide,by(1)),read]),solo); d.style.setProperty('--c',hue(n)); return d}),...undoRow());
+    const d=el('div',{className:'part'+(on?low?' low':'':' off')+(when?' when':pan?'':' steps')},name,...(when?strip(n):[pan?el('div',{className:'lr'},'L',slide,'R'):el('div',{className:'stepper'},by(-1),slide,by(1)),read]),solo); d.style.setProperty('--c',hue(n)); return d}),...(mode==='vol'?[masterRow()]:[]),...undoRow());
   if(when){document.querySelectorAll('.strip canvas').forEach((c,i)=>drawStrip(c,parts[i]));heads()}
 }
 /* When each part plays. 'loud' is its loudness ten times a second, in dB. 'comes' is where it's heard: [start, end] in seconds.

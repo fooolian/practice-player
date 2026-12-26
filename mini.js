@@ -72,4 +72,4 @@ $('mini').onclick=()=>{
   try{const u=new URL(/^https?:\/\//.test(t)?t:'https://'+t);if(u.protocol!=='https:'&&u.hostname!=='127.0.0.1')throw 0;mini=u.origin}catch(e){note('That doesn’t look like an address.');return}
   kept('mini',mini);reached=null;missed=0;note('Looking for the Mini…');lookAtMini(true);
 };
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)missed=0;lookAtMini();carryOpen()}); setInterval(()=>{if(!document.hidden)carryOpen()},20000); setInterval(lookAtMini,30000); showMini(); drawSongs(); lookAtMini();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)missed=0;lookAtMini();carryOpen()}); setInterval(()=>{if(!document.hidden)carryOpen()},20000); setInterval(lookAtMini,30000); showMini(); drawSongs(); addEventListener('DOMContentLoaded',lookAtMini); // once every file is in: it uses things from later ones

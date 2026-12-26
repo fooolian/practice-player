@@ -3,7 +3,7 @@
    Added while playing; the song and your takes stay as they were. Kept inside the mix, so it carries to your other devices with the volumes: my.mix[part].tone, which room.js explains.
    A take of one of the song's own parts has its own (.mine), because the original often still plays before and after it, with a room of its own already.
    The room is one for the whole song: my.mix[HALL]. How it's played: setTone and setHall in sound.js. Here: what's stored, the row in Parts, and the simple page. The big pages: desk.js. */
-const HALL='*room', TONES=[['low','Low'],['mid','Mid'],['high','High'],['reverb','Reverb']], PAGES=[['simple','Simple'],['eq','EQ'],['comp','Comp'],['verb','Reverb']];
+const HALL='*room', MASTER='*master', TONES=[['low','Low'],['mid','Mid'],['high','High'],['reverb','Reverb']], PAGES=[['simple','Simple'],['eq','EQ'],['comp','Comp'],['verb','Reverb']];
 const toneKey=(n,take)=>take&&theirs.includes(n)?'mine':'tone', clean=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v&&!(typeof v==='object'&&!Object.keys(v).length)));
 let toneOf=null, page=pref('tonepage',{at:'simple'}); // toneOf, while its sheet is open: {n, take: your take's sound and not the original's, off: what's bypassed, hear: [Hz, Q] to hear only that area}
 /* A part's sound as it should play now. */
@@ -20,21 +20,22 @@ const setPart=(n,key,k,v)=>putTone(n,key,{[k]:v});
 const chevron='<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 const soloPart=n=>{plain=false;my.solo=my.solo===n?null:n;my.also=[];mixed()};
 function toneRow(n){
-  const said=toneWords(n), on=plain||(my.solo?heard(n):!mix(n).off), low=!plain&&my.solo&&!heard(n)&&behind&&!mix(n).off;
-  const name=el('button',{className:'name',onclick:()=>tapName(n)},el('i'),el('span',{},el('b',{textContent:partLabel(n)}),...(usedTake(n)?[el('small',{textContent:'take '+usedTake(n).n})]:[]))); press(name,on||low);
-  const set=el('button',{className:'btn toneset'+(said?'':' soft'),ariaLabel:'Sound of '+partLabel(n),onclick:()=>openTone(n)},el('span',{textContent:said||'As recorded'})); set.insertAdjacentHTML('beforeend',chevron);
+  const all=n===MASTER, said=toneWords(n), on=all||plain||(my.solo?heard(n):!mix(n).off), low=!plain&&my.solo&&!heard(n)&&behind&&!mix(n).off;
+  const name=el('button',{className:'name',onclick:()=>all?openTone(n):tapName(n)},el('i'),el('span',{},el('b',{textContent:nameOf(n)}),...(usedTake(n)?[el('small',{textContent:'take '+usedTake(n).n})]:[]))); press(name,on||low);
+  const set=el('button',{className:'btn toneset'+(said?'':' soft'),ariaLabel:'Sound of '+nameOf(n),onclick:()=>openTone(n)},el('span',{textContent:said||'As recorded'})); set.insertAdjacentHTML('beforeend',chevron);
   const solo=el('button',{className:'solo',textContent:'Solo',onclick:()=>soloPart(n)}); press(solo,my.solo===n);
-  const d=el('div',{className:'part toned'+(on?'':low?' low':' off')},name,set,solo); d.style.setProperty('--c',hue(n)); return d;
+  const d=el('div',{className:'part toned'+(all?' master':'')+(on?'':low?' low':' off')},name,set,...(all?[]:[solo])); d.style.setProperty('--c',all?'#e6e8eb':hue(n)); return d;
 }
 /* On the screen after a take: straight to that take's sound. */
 const toneLine=n=>el('div',{className:'line'},el('span',{},'Sound',el('small',{textContent:toneWords(n,true)||'As you sang it'})),el('button',{className:'btn',textContent:'Set',ariaLabel:'Set the sound of your take',onclick:()=>openTone(n,true)}));
-function openTone(n,take=inUse(n)){toneOf={n,take:theirs.includes(n)?take:true,off:new Set(),hear:null};plain=false;$('tonesheet').hidden=false;drawTone();mixNow();$('tonedone').focus({preventScroll:true})}
-const toneAt=()=>toneKey(toneOf.n,toneOf.take), toneSet=()=>my.mix[toneOf.n]?.[toneAt()]||{}, toneLane=()=>toneOf.take?slotOf(toneOf.n):lanes[parts.indexOf(toneOf.n)];
+function openTone(n,take=inUse(n)){toneOf={n,take:n===MASTER?false:theirs.includes(n)?take:true,off:new Set(),hear:null};plain=false;$('tonesheet').hidden=false;drawTone();mixNow();$('tonedone').focus({preventScroll:true})}
+const nameOf=n=>n===MASTER?'Master':partLabel(n);
+const toneAt=()=>toneKey(toneOf.n,toneOf.take), toneSet=()=>my.mix[toneOf.n]?.[toneAt()]||{}, toneLane=()=>toneOf.n===MASTER?bus:toneOf.take?slotOf(toneOf.n):lanes[parts.indexOf(toneOf.n)];
 /* A knob or slider moved: what you hear is what you set, so it isn't bypassed any more. */
 const toneTo=o=>{toneOf.off.delete(page.at);toneOf.off.delete('simple');toneHead();putTone(toneOf.n,toneAt(),o)};
 const pickRoom=v=>{const h=Room.full(my.mix[HALL]);if(v==='Chamber'&&h.type!==v)delete my.mix[HALL];else if(v!==h.type)my.mix[HALL]={size:'Own',type:v};mixNow();keep()}; // size: so versions 26 and 27 know there's something here
 const roomSeg=after=>segs('The room',Object.keys(Room.SPACES).map(k=>[k,k]),Room.full(my.mix[HALL]).type,v=>{pickRoom(v);after()});
-function toneHead(){const o=toneOf;$('tonetitle').textContent=partLabel(o.n);press($('tonesolo'),my.solo===o.n);press($('tonebypass'),o.off.has(page.at));tonePlay()}
+function toneHead(){const o=toneOf;$('tonetitle').textContent=nameOf(o.n);$('tonesolo').hidden=o.n===MASTER;press($('tonesolo'),my.solo===o.n);press($('tonebypass'),o.off.has(page.at));tonePlay()}
 function drawTone(){
   const o=toneOf,{n,take}=o, both=theirs.includes(n)&&takesOf(n).length>0; toneHead(); $('tonesheet').classList.toggle('full',page.at!=='simple');
   $('tonepages').replaceChildren(...(both?[segs('Whose sound',[[true,'Your take'],[false,'The original']],take,v=>{o.take=v;o.hear=null;mixNow();drawTone()})]:[]),segs('Page',PAGES,page.at,v=>{page.at=v;remember('tonepage',page);o.hear=null;mixNow();drawTone()}));
@@ -43,7 +44,7 @@ function drawTone(){
   $('tonerows').replaceChildren(...TONES.map(([k,word])=>{const wet=k==='reverb',band=Object.entries(Room.EASY).find(([,q])=>q===k)?.[0],free=wet||!now().eq?.kind;
       return el('div',{className:'tone'},el('span',{textContent:word}),fader(word,wet?0:-12,wet?100:12,0,()=>free?now()[k]||0:0,v=>{const e=now().eq;toneTo({[k]:v,...(!wet&&(e?.kind||e?.b?.[band]?.off)?{eq:{...e,kind:0,b:clean({...e.b,[band]:clean({...e.b?.[band],off:0})})}}:{})});if(!free)drawTone()},wet?v=>v+'%':undefined,wet?5:1))}),
     field('The room, shared by every part',roomSeg(drawTone)),
-    el('span',{className:'soft',textContent:more?`There’s more set in ${more}, and it’s still on.`:'Only added while it plays. '+(theirs.includes(n)&&!take?'The song itself doesn’t change.':'The take itself stays as you sang it.')}));
+    el('span',{className:'soft',textContent:more?`There’s more set in ${more}, and it’s still on.`:n===MASTER?'For everything at once, after each part’s own sound. Reverb here is added to every part’s own. The click and the notes to sing from stay as they are.':'Only added while it plays. '+(theirs.includes(n)&&!take?'The song itself doesn’t change.':'The take itself stays as you sang it.')}));
 }
 function tonePlay(){$('toneplay').textContent=playing||wanted?'Pause':'Play'} // the sheet covers the big Play button
 $('toneplay').onclick=()=>$('play').onclick();
@@ -51,4 +52,4 @@ $('tonesolo').onclick=()=>{soloPart(toneOf.n);toneHead()};
 $('tonebypass').onclick=()=>{const o=toneOf.off;o.has(page.at)?o.delete(page.at):o.add(page.at);mixNow();toneHead()};
 $('toneback').onclick=()=>{const at=page.at,now=toneSet(),o=at==='simple'?{low:0,mid:0,high:0,reverb:0,eq:0,comp:0}:at==='comp'?{comp:0}:at==='verb'?{reverb:0}:now.eq?.kind?{eq:{...now.eq,['g'+now.eq.kind]:0,out:0}}:{low:0,mid:0,high:0,eq:{...now.eq,b:0,out:0}};
   if(at==='verb'){const {type}=Room.full(my.mix[HALL]);if(type==='Chamber')delete my.mix[HALL];else my.mix[HALL]={size:'Own',type}} toneOf.hear=null;toneTo(o);drawTone()};
-$('tonedone').onclick=$('toneshade').onclick=()=>{const n=toneOf?.n;$('tonesheet').hidden=true;toneOf=null;Desk.stop();if(n){const t=[false,true].map(x=>toneWords(n,x)).join(' / '),h=Room.full(my.mix[HALL]);log(`sound set: ${theirs.includes(n)?n:'own part'} ${t}, room ${h.type} ${(+h.decay).toFixed(1)} s`)}mixNow();draw()};
+$('tonedone').onclick=$('toneshade').onclick=()=>{const n=toneOf?.n;$('tonesheet').hidden=true;toneOf=null;Desk.stop();if(n){const t=[false,true].map(x=>toneWords(n,x)).join(' / '),h=Room.full(my.mix[HALL]);log(`sound set: ${n===MASTER?'Master':theirs.includes(n)?n:'own part'} ${t}, room ${h.type} ${(+h.decay).toFixed(1)} s`)}mixNow();draw()};

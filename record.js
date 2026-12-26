@@ -172,7 +172,20 @@ function saxTone(f,n){
 }
 const VOICES={Sax:null,Organ:[1,.7,.5,.4,0,.3,0,.25],Soft:[1,.3,.12,.05],'Pitch pipe':[1,.8,.9,.6,.7,.45,.5,.35,.3,.25,.2,.15],Piano:[1,.6,.4,.3,.2,.16,.1,.08,.06,.04]}, DEEP=[1,.95,.9,.8,.7,.62,.55,.48,.42,.36,.3,.25,.2,.17,.14,.12];
 /* ET is equal temperament. In JI (pipe.just) every note is a simple ratio from the first one on: seconds, thirds and so on as they ring, with the barbershop seventh (7/4). */
-const JUST=[1,16/15,9/8,6/5,5/4,4/3,45/32,3/2,8/5,5/3,7/4,15/8], rootNow=()=>my.root??notesNow()[0]%12, even=n=>440*2**((n-9)/12-4), hertz=(n,root=pipe.just?rootNow():null)=>{const m=pin(n);if(root===null)return even(m);const up=((m-root)%12+12)%12;return even(m-up)*JUST[up]};
+/* JI: the chord decides, not one fixed place for each note. Every note of it is tried as the root the others are pure above, and the one that makes all the pairs simplest together wins. So a seventh is 7/4 over
+   a major third and 9/5 over a minor one, and a chord is pure whichever of its notes came first. The first note on sets the pitch, and stays put. In version 28 every note had one fixed place, which left some chords
+   beating: C, E♭, G, B♭ had a fifth and a third 49 cents out. kept: notes that must stay as they are, while a finger slides past others. */
+const PURE_AT=[[[1,1]],[[16,15],[25,24]],[[9,8],[10,9]],[[6,5],[7,6],[75,64]],[[5,4]],[[4,3]],[[7,5],[45,32],[64,45]],[[3,2]],[[8,5],[25,16]],[[5,3],[27,16]],[[7,4],[9,5],[16,9]],[[15,8]]], tunedNow=new Map();
+const ratio=(n,d)=>{const g=(x,y)=>y?g(y,x%y):x;while(n>=2*d)d*=2;while(n<d)n*=2;const k=g(n,d);return [n/k,d/k]}, over=(a,b)=>ratio(a[0]*b[1],a[1]*b[0]), above=(a,b)=>ratio(a[0]*b[0],a[1]*b[1]);
+const oddly=(a,b)=>{let [n,d]=over(a,b);while(n%2===0)n/=2;while(d%2===0)d/=2;return Math.log2(n*d)}; // how far from simple a pair is: 3/2 is 1.6, 6/5 3.9, a wolf 9 or more
+function places(ups,kept){ // ups: semitones above the first note, 0 to 11. If that one has been let go, it still says how high the rest are, but counts for little. Gives {semitones: [n, d]}
+  const sorted=l=>[...new Set([0,...l])].sort((a,b)=>a-b), U=sorted(ups), first=ups.includes(0), key=U+'|'+(kept?sorted(kept):'')+'|'+first; if(tunedNow.has(key)) return tunedNow.get(key);
+  let best=null, least=1e9; const go=(list,may,i,got,sum)=>{if(sum>=least-1e-9)return;if(i===list.length){best=got;least=sum;return} for(const p of may(list[i]))go(list,may,i+1,{...got,[list[i]]:p},sum+Object.entries(got).reduce((s,[u,q])=>s+oddly(p,q)*(first||+u&&list[i]?1:.1),0))};
+  if(kept){const still=places(kept),K=Object.entries(still);go(U.filter(u=>!still[u]),u=>K.flatMap(([k,q])=>PURE_AT[(u-k+12)%12].map(p=>above(q,p))),0,still,0)} // what's held stays; the one going by finds its place among them
+  else for(const r of U)go(U,u=>PURE_AT[(u-r+12)%12],0,{},0);
+  const base=best[0]; best=Object.fromEntries(Object.entries(best).map(([u,p])=>[u,over(p,base)])); if(tunedNow.size>300)tunedNow.clear(); tunedNow.set(key,best); return best;
+}
+const rootNow=()=>my.root??notesNow()[0]%12, even=n=>440*2**((n-9)/12-4), hertz=(n,root=pipe.just?rootNow():null,among=notesNow(),kept=null)=>{const m=pin(n),from=x=>((pin(x)-root)%12+12)%12;if(root===null)return even(m);const up=from(m),[a,b]=places([...among.map(from),up],kept&&kept.map(from))[up];return even(m-up)*a/b};
 function overtones(f){
   if(pipe.sound==='Sax'){const a=saxTone(f,Math.max(1,Math.min(64,Math.floor(9000/f)))),s=Math.sqrt(a.reduce((t,x,i)=>t+(x*Math.min(1,((i+1)*f/300)**2))**2,0));return new Float32Array([0,...a.map(x=>x*Math.min(3,1.1/s))])}
   const v=VOICES[pipe.sound]||VOICES.Organ, low=Math.max(0,Math.min(1,Math.log2(260/f)/2)), n=Math.max(1,Math.min(low?16:v.length,Math.floor(9000/f))), a=[0]; let s=0;
@@ -181,7 +194,7 @@ function overtones(f){
 }
 const noteLoud=n=>(pipe.vol<=-40?0:dB(pipe.vol))*.3/Math.sqrt(n); // a chord is about as loud as one note
 function noteOn(notes,from,to){
-  hushNote(); const g=ctx.createGain(), env=ctx.createGain(), v=noteLoud(notes.length), os=notes.map(n=>{const o=ctx.createOscillator(),a=overtones(hertz(n));o.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(a.length),a,{disableNormalization:true}));o.frequency.value=hertz(n);return o}), me=sounding={os,g,notes};
+  hushNote(); const g=ctx.createGain(), env=ctx.createGain(), v=noteLoud(notes.length), os=notes.map(n=>{const o=ctx.createOscillator(),a=overtones(hertz(n,undefined,notes));o.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(a.length),a,{disableNormalization:true}));o.frequency.value=hertz(n,undefined,notes);return o}), me=sounding={os,g,notes};
   g.gain.setValueAtTime(0,from); g.gain.linearRampToValueAtTime(v,from+({Piano:.006,Sax:.07}[pipe.sound]||.03)); if(to){g.gain.setValueAtTime(v,Math.max(from+.03,to-.12));g.gain.linearRampToValueAtTime(0,to)}
   if(pipe.sound==='Piano') for(let t=from,z=to||from+900;t<z;t+=3){env.gain.setValueAtTime(1,t);env.gain.setTargetAtTime(.12,t+.01,.9);if(t+3<z)env.gain.setTargetAtTime(0,t+2.95,.012)} // struck again every three seconds
   env.connect(g).connect(outlet); for(const o of os){o.connect(env);o.start(from);if(to)o.stop(to+.02)} os[0].onended=()=>{g.disconnect();if(sounding===me){sounding=null;showNote()}}; showNote();

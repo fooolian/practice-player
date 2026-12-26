@@ -65,5 +65,10 @@ const Room=(()=>{
         for(let i=0;i<len;i++){re[i]+=L[i]*n;im[i]-=R[i]*n} for(let i=0;i<m;i++){outL[at+i]=re[i]/n;outR[at+i]=-im[i]/n} for(let i=0;i<len;i++){L[i]=re[m+i]/n;R[i]=-im[m+i]/n}}
       return [outL,outR]}};
   }
-  return {BANDS,EASY,FACES,SPACES,clamp,bands,stages,lift,filter,full,clap,send,answer};
+  /* The master, for a file: the same as live. m: {tone, vol, by}, by being how much louder it's heard than it is in the file, so the compressor's threshold means the same. */
+  function finish(m){
+    if(!m||!m.tone&&!m.vol) return null; const eq=filter(m.tone), c=Comp.full(m.tone?.comp), k=c&&Comp.make(RATE), v=m.vol<=-40?0:dB(m.vol||0); k?.set(c,m.by);
+    return (l,r)=>{eq?.(l,0);eq?.(r,1);k?.run(l,r,l.length);if(v!==1)for(let i=0;i<l.length;i++){l[i]*=v;r[i]*=v}};
+  }
+  return {finish,BANDS,EASY,FACES,SPACES,clamp,bands,stages,lift,filter,full,clap,send,answer};
 })();

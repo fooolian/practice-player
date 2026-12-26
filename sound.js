@@ -1,6 +1,6 @@
 'use strict';
 /* The sound. Every part goes through one stretcher, so they can't drift apart. Traps found so far are in ../CLAUDE.md. */
-let ctx=null,node=null,master=null,outlet=null,lanes=[],slots=[],micOn=false,clock=null,length=0,playing=false,pos=0,lastUse=0;
+let ctx=null,node=null,master=null,bus=null,outlet=null,lanes=[],slots=[],micOn=false,clock=null,length=0,playing=false,pos=0,lastUse=0;
 const settings={speed:100,semis:0,loop:null}; // speed in %, loop as [start,end] in seconds
 const mem=(()=>{try{return JSON.parse(localStorage.getItem('practice-log')||'[]')}catch(e){return []}})();
 function log(s){mem.push(new Date().toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' '+s);while(mem.length>200)mem.shift();try{localStorage.setItem('practice-log',JSON.stringify(mem))}catch(e){}}
@@ -13,11 +13,11 @@ function startSound(){
   const c=ctx=new AudioContext({latencyHint:'playback',sampleRate:RATE}); c.onstatechange=()=>{if(c===ctx)log('sound: '+c.state)};
   c.started=soon(c.resume(),4000);
   master=c.createGain(); const lim=c.createDynamicsCompressor(); // only catches stray peaks
-  lim.threshold.value=-1;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.08;lim.knee.value=0; outlet=c.createGain(); master.connect(outlet).connect(lim).connect(c.destination); // outlet: everything you hear, before the limiter's own few milliseconds
+  lim.threshold.value=-1;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.08;lim.knee.value=0; outlet=c.createGain(); bus=channel(c,master,outlet,c.createGain()); outlet.connect(lim).connect(c.destination); // bus: the master channel, after every part and the room; outlet: everything you hear, before the limiter's own few milliseconds
   lastUse=Date.now(); return c;
 }
 async function stopSound(){
-  const c=ctx,n=node; ctx=node=clock=ran=hall=null; lanes=[]; slots=[]; playing=false; if(!c) return; c.onstatechange=null;
+  const c=ctx,n=node; ctx=node=clock=ran=hall=bus=null; lanes=[]; slots=[]; playing=false; if(!c) return; c.onstatechange=null;
   if(n&&c.state==='running') await soon(n.dropBuffers(),800); // hands back the song's memory: the engine itself never lets go
   n?.disconnect(); await soon(c.close(),1500);
 }
@@ -37,7 +37,8 @@ async function loadParts(song,room=0){
 /* ---- EQ, compressor and reverb ----
    Nothing is added until something is set, so without them the sound is exactly what it always was. In order: pan, EQ, compressor, volume. The reverb takes its share after the
    volume, so a part that's off has none. One room for everything. The sums: room.js and comp.js. Which part has what: shape.js. */
-const channel=(c,from)=>{const [pan,dry,mid,thru,g]=[c.createStereoPanner(),...Array.from({length:4},()=>c.createGain())];from.connect(pan).connect(dry).connect(mid).connect(thru).connect(g).connect(master);return {pan,dry,mid,thru,g}};
+const channel=(c,from,to=master,pan=c.createStereoPanner())=>{const [dry,mid,thru,g]=[...Array.from({length:4},()=>c.createGain())];from.connect(pan).connect(dry).connect(mid).connect(thru).connect(g).connect(to);return {pan,dry,mid,thru,g}};
+let wetAll=0; // the master's reverb: so much more of every part goes to the room. Not a send from the master itself, because the room comes back through it
 let hall=null; // the room, while anything uses it: {key, name, way (in), out}
 const slide=(p,v,t=.02)=>{const now=ctx.currentTime,at=p.value;p.cancelScheduledValues(now);p.setValueAtTime(at,now);p.linearRampToValueAtTime(v,now+t)}; // a ramp that ends: while one runs, a filter is worked out afresh for every sample
 const fadedOut=(c,ms,fn)=>setTimeout(()=>{if(c===ctx)fn()},ms);
@@ -52,7 +53,7 @@ function setTone(o,t,trim=1){ // o: a lane or a slot; t: a part's sound (room.js
   if(comp&&!o.comp&&c.compReady){const n=new AudioWorkletNode(c,'comp',{numberOfInputs:1,numberOfOutputs:2,outputChannelCount:[2,1],processorOptions:[comp,trim]}),wet=c.createGain();n.onprocessorerror=()=>log('the compressor stopped with an error');wet.gain.value=0;o.mid.connect(n);n.connect(wet,0).connect(o.g);slide(wet.gain,1);slide(o.thru.gain,0);o.comp={n,wet,say}}
   else if(comp&&o.comp){if(o.comp.say!==say){o.comp.say=say;o.comp.n.port.postMessage([comp,trim])}}
   else if(!comp&&o.comp){const {n,wet}=o.comp;o.comp=null;slide(wet.gain,0);slide(o.thru.gain,1);fadedOut(c,150,()=>{o.mid.disconnect(n);wet.disconnect();n.disconnect();n.port.postMessage(null)})}
-  const send=t?.hear?0:Room.send(t?.reverb);
+  const send=t?.hear||o===bus?0:Room.send(t?.reverb)+wetAll;
   if(!o.send&&send){o.send=c.createGain();o.send.gain.value=0;o.g.connect(o.send);o.sent=0}
   if(o.send&&o.sent!==send){o.sent=send;o.send.gain.setTargetAtTime(send,c.currentTime,.02)}
 }
@@ -72,9 +73,9 @@ function putHall(o,key,level){
 }
 /* For the pictures: what a part sounds like before and after its EQ, and how far the compressor is turning it down. Only while its screen is open. */
 function probe(o){if(!o.probe){const [pre,post,down]=[8192,8192,32].map(n=>{const a=ctx.createAnalyser();a.fftSize=n;a.smoothingTimeConstant=.82;a.minDecibels=-110;return a});o.pan.connect(pre);o.mid.connect(post);o.probe={pre,post,down,on:null}} if(o.probe.on!==o.comp){o.probe.on=o.comp;o.comp?.n.connect(o.probe.down,1)} return o.probe}
-const unprobe=()=>{for(const o of [...lanes,...slots])if(o.probe){o.pan.disconnect(o.probe.pre);o.mid.disconnect(o.probe.post);if(o.comp&&o.probe.on===o.comp)o.comp.n.disconnect(o.probe.down,1);o.probe=null}};
+const unprobe=()=>{for(const o of [...lanes,...slots,...(bus?[bus]:[])])if(o.probe){o.pan.disconnect(o.probe.pre);o.mid.disconnect(o.probe.post);if(o.comp&&o.probe.on===o.comp)o.comp.n.disconnect(o.probe.down,1);o.probe=null}};
 /* For the report: what the phone was working out on top of the song itself. */
-const extras=()=>{const all=[...lanes,...slots.filter(s=>s.part)],eq=all.filter(o=>o.path),n=eq.reduce((s,o)=>s+o.path.eq.length,0),comp=all.filter(o=>o.comp).length,wet=all.filter(o=>o.sent).length;return (eq.length?`, EQ on ${eq.length} (${n} filters)`:'')+(comp?`, comp on ${comp}`:'')+(wet&&hall?`, reverb on ${wet} (${hall.name})`:'')};
+const extras=()=>{const all=[...lanes,...slots.filter(s=>s.part)],eq=all.filter(o=>o.path),n=eq.reduce((s,o)=>s+o.path.eq.length,0),comp=all.filter(o=>o.comp).length,wet=all.filter(o=>o.sent).length;return (eq.length?`, EQ on ${eq.length} (${n} filters)`:'')+(comp?`, comp on ${comp}`:'')+(wet&&hall?`, reverb on ${wet} (${hall.name})`:'')+(bus?.path||bus?.comp?`, master ${[bus.path&&'EQ',bus.comp&&'comp'].filter(Boolean).join(' and ')}`:'')};
 /* Every change goes through here. The engine's answer sets our own clock, because Safari doesn't pass on its position messages. */
 async function change(o={}){
   if(!node) return; const n=node,l=settings.loop,m=await n.schedule({rate:settings.speed/100,semitones:settings.semis,loopStart:l?l[0]:0,loopEnd:l?l[1]:0,...o}); if(n===node) clock=m;

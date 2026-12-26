@@ -5,6 +5,7 @@ const Desk=(()=>{
   const ICON={locut:'M3 17C8 17 8 5 14 5H23',lowshelf:'M3 5H8C14 5 12 13 18 13H23',peaking:'M3 15C10 15 9 4 13 4S16 15 23 15',highshelf:'M3 13H8C14 13 12 5 18 5H23',hicut:'M3 5H12C18 5 18 17 23 17'}, FONT='-apple-system,system-ui,sans-serif';
   const hz=f=>f>=1000?(f/1000).toFixed(f>=10000?1:2)+' kHz':Math.round(f)+' Hz', db=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+' dB', pc=v=>Math.round(v)+'%', ms=v=>(v<10?v.toFixed(1):Math.round(v))+' ms';
   let at=null, sel=3, knobs=[], pic=null, g=null, W=0, H=0, said=null; // at: the page that's open; sel: the EQ band picked
+  const settled=()=>{const old=$('tonerows').querySelector('.presets');if(old&&at)old.replaceWith(presets(at,()=>({eq:pageEq,comp:pageComp,verb:pageVerb})[at]()))};
   /* ---- knobs, turned by dragging up and down; two quick taps put one back ---- */
   const arc=(a,z)=>{const p=t=>{const r=(-135+t*270)*Math.PI/180;return [(29+21*Math.sin(r)).toFixed(1),(28-21*Math.cos(r)).toFixed(1)]},[x,y]=p(a),[X,Y]=p(z);return `M${x} ${y}A21 21 0 ${z-a>.667?1:0} 1 ${X} ${Y}`};
   function knob(name,{min,max,log,step=0,home,get,set,say,mid,color='#4fc3a1',dim}){
@@ -13,7 +14,7 @@ const Desk=(()=>{
     const show=k.show=()=>{const t=clamp(to(get()),0,1),o=mid===undefined?0:to(mid),r=(-135+t*270)*Math.PI/180;dial.innerHTML=`<svg viewBox="0 0 58 54"><path d="${arc(0,1)}" style="stroke:#3a3f48"/>${Math.abs(t-o)>.004?`<path d="${arc(Math.min(o,t),Math.max(o,t))}" style="stroke:${color}"/>`:''}<circle cx="29" cy="28" r="14"/><path class="hand" d="M${29+5*Math.sin(r)} ${28-5*Math.cos(r)}L${29+13*Math.sin(r)} ${28-13*Math.cos(r)}"/></svg>`;val.textContent=say(get());k.setAttribute('aria-valuenow',+(+get()).toFixed(3));k.setAttribute('aria-valuetext',say(get()))};
     const go=v=>{const x=clamp(v,min,max);if(x!==get())set(x);show()}; let d=null,last=0;
     k.onpointerdown=e=>{e.preventDefault();try{k.setPointerCapture(e.pointerId)}catch(x){} k.focus({preventScroll:true});const n=Date.now();if(n-last<330){last=0;d=null;go(home());return}last=n;d={y:e.clientY,x:e.clientX,t:to(get())}};
-    k.onpointermove=e=>{if(!d)return;const m=(d.y-e.clientY)+(e.clientX-d.x)*.5;if(Math.abs(m)>3)last=0;else if(last)return;go(from(clamp(d.t+m/(e.shiftKey?900:190),0,1)))}; k.onpointerup=k.onpointercancel=()=>{d=null};
+    k.onpointermove=e=>{if(!d)return;const m=(d.y-e.clientY)+(e.clientX-d.x)*.5;if(Math.abs(m)>3)last=0;else if(last)return;go(from(clamp(d.t+m/(e.shiftKey?900:190),0,1)))}; k.onpointerup=k.onpointercancel=()=>{if(d)settled();d=null};
     k.onkeydown=e=>{const m={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(m){e.preventDefault();e.stopPropagation();go(step?get()+m*step:from(clamp(to(get())+m*.01,0,1)))}}; show(); return k;
   }
   const knobRow=(n,...list)=>{knobs=list;const d=el('div',{className:'knobs'},...list);d.style.setProperty('--n',n);return d};
@@ -59,17 +60,18 @@ const Desk=(()=>{
       if(was&&n-tapped<330){tapped=0;drag=null;setBand(sel,b.s?{on:!b.on}:{g:0});pageEq();return} tapped=n; const [u,v]=dot(b);drag={dx:u-x,dy:v-y,x,y,moved:false};if(toneOf.hear){hearIt(true)}if(!was)pageEq(true)};
     c.onpointermove=e=>{if(!fingers.has(e.pointerId))return;const [x,y]=spot(e);fingers.set(e.pointerId,[x,y]);if(kind()){paint(x,y);return} if(!drag)return; const b=bands()[sel];
       if(drag.pinch){if(fingers.size===2)setBand(sel,{q:clamp(drag.q*drag.pinch/apart(),.1,30)})}else{if(!drag.moved&&Math.hypot(x-drag.x,y-drag.y)<4)return;drag.moved=true;tapped=0;setBand(sel,{f:+F(x+drag.dx).toPrecision(4),...(b.s?{}:{g:clamp(Math.round(V(y+drag.dy)*2)/2,-24,24)})})} tell();icons();knobs.forEach(k=>k.show())};
-    c.onpointerup=c.onpointercancel=e=>{fingers.delete(e.pointerId);if(!fingers.size){drag=null;moving=null;lastBar=null}else if(drag?.pinch)drag=null;tell()};
+    c.onpointerup=c.onpointercancel=e=>{fingers.delete(e.pointerId);if(!fingers.size){drag=null;moving=null;lastBar=null}else if(drag?.pinch)drag=null;tell();if(!fingers.size)freshRow()};
     c.addEventListener('wheel',e=>{const b=bands()[sel];if(kind()||b.s)return;e.preventDefault();setBand(sel,{q:clamp(b.q*2**(e.deltaY/200),.1,30)});knobs.forEach(k=>k.show())},{passive:false});
   }
   const hearIt=on=>{const b=bands()[sel];toneOf.hear=on?[b.f,Math.max(1.2,b.q||1.2)]:null;mixNow()};
   let strip8=null; const icons=()=>strip8?.replaceChildren(...bands().map((b,i)=>{const k=el('button',{className:b.on?'':'off',ariaLabel:NAMES[i]+(b.on?'':', off'),title:NAMES[i],onclick:()=>{if(sel===i)setBand(i,{on:!b.on});else sel=i;if(toneOf.hear)hearIt(true);pageEq(true)}});k.style.setProperty('--c',HUES[i]);k.innerHTML=`<svg viewBox="0 0 26 20" aria-hidden="true"><path d="${ICON[b.t]}" style="stroke:${HUES[i]}"/></svg>`;press(k,sel===i);return k}));
-  let under=null;
+  let under=null, prow=null; const freshRow=()=>{if(prow?.isConnected)prow.replaceChildren(presets('eq',()=>pageEq()))}; // made again when a change ends, so the name in it is right
   function pageEq(keep){ // keep: the picture stays, because a finger is on it
     const k=kind(), b=()=>bands()[sel], d=Room.BANDS[sel], color=HUES[sel], set=o=>{setBand(sel,o);icons()}, out=knob('Output',{min:-24,max:12,step:.5,mid:0,home:()=>0,get:()=>toneSet().eq?.out||0,set:v=>toneTo({eq:{...toneSet().eq,out:v}}),say:db});
     if(!keep){const c=canvas('The EQ curve, over the sound',true);touchEq(c);
       const hear=el('button',{id:'tonehear',className:'btn hot',textContent:'Listen',hidden:!!k,onclick:()=>{hearIt(!toneOf.hear);press(hear,toneOf.hear)}});press(hear,toneOf.hear);
-      under=el('div',{className:'under'});$('tonerows').replaceChildren(el('div',{className:'head'},segs('Kind of EQ',[[0,'Parametric'],[10,'10-band'],[31,'31-band']],k,v=>{toneOf.hear=null;moving=null;toneTo({eq:{...toneSet().eq,kind:v}});pageEq()}),hear),c,under)}
+      under=el('div',{className:'under'});prow=el('div');$('tonerows').replaceChildren(el('div',{className:'head'},segs('Kind of EQ',[[0,'Parametric'],[10,'10-band'],[31,'31-band']],k,v=>{toneOf.hear=null;moving=null;toneTo({eq:{...toneSet().eq,kind:v}});pageEq()}),hear),prow,c,under)}
+    freshRow();
     strip8=k?null:el('div',{className:'eight'}); icons();
     under.replaceChildren(...(strip8?[strip8]:[]),k?knobRow(1,out):knobRow(4,knob('Frequency',{min:20,max:20000,log:true,home:()=>d.f,get:()=>b().f,set:v=>set({f:v}),say:hz,color}),
       d.s?knob('Slope',{min:12,max:48,step:12,home:()=>d.s,get:()=>b().s,set:v=>set({s:v}),say:v=>v+' dB/oct',color}):knob('Gain',{min:-24,max:24,step:.5,mid:0,home:()=>0,get:()=>b().g,set:v=>set({g:v}),say:db,color}),
@@ -86,8 +88,8 @@ const Desk=(()=>{
   }
   function pageComp(){
     const c=canvas('How loud it is, and how far the compressor turns it down',true), now=()=>Comp.full(toneSet().comp)||Comp.KINDS.Gentle, on=!!toneSet().comp, type=toneSet().comp?.type, home=Comp.KINDS[type]||Comp.KINDS.Gentle, set=(k,v)=>toneTo({comp:{...toneSet().comp,[k]:v}}), k=(name,key,o)=>knob(name,{...o,home:()=>home[key],get:()=>now()[key],set:v=>set(key,v),dim:!on});
-    const move=e=>{const y=spot(e)[1];set('thr',Math.round(clamp(-(y-4)/(H-8)*60,-60,0)));knobs.forEach(k=>k.show())}; c.onpointerdown=e=>{if(!toneSet().comp)return;e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch(x){} pull=true;move(e)}; c.onpointermove=e=>{if(pull)move(e)}; c.onpointerup=c.onpointercancel=()=>{pull=null};
-    $('tonerows').replaceChildren(segs('How hard',[[undefined,'Off'],...Object.keys(Comp.KINDS).map(k=>[k,k])],type,v=>{toneTo({comp:v?{type:v}:0});pageComp()}),c,knobRow(4,
+    const move=e=>{const y=spot(e)[1];set('thr',Math.round(clamp(-(y-4)/(H-8)*60,-60,0)));knobs.forEach(k=>k.show())}; c.onpointerdown=e=>{if(!toneSet().comp)return;e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch(x){} pull=true;move(e)}; c.onpointermove=e=>{if(pull)move(e)}; c.onpointerup=c.onpointercancel=()=>{pull=null;settled()};
+    $('tonerows').replaceChildren(segs('How hard',[[undefined,'Off'],...Object.keys(Comp.KINDS).map(k=>[k,k])],type,v=>{toneTo({comp:v?{type:v}:0});pageComp()}),presets('comp',()=>pageComp()),c,knobRow(4,
       k('Threshold','thr',{min:-60,max:0,step:1,say:v=>db(v).replace('.0','')}),k('Ratio','ratio',{min:1,max:20,log:true,say:v=>v.toFixed(1)+':1'}),k('Attack','atk',{min:.1,max:200,log:true,say:ms}),k('Release','rel',{min:10,max:1500,log:true,say:ms}),
       k('Knee','knee',{min:0,max:24,step:1,say:v=>v+' dB'}),k('Make-up','gain',{min:0,max:24,step:.5,say:db}),k('Mix','mix',{min:0,max:100,step:1,say:pc}),k('Side low cut','cut',{min:20,max:500,log:true,say:v=>v<=20?'Off':hz(v)})));
   }
@@ -101,10 +103,27 @@ const Desk=(()=>{
   const reshape=()=>{clearTimeout(shaping);shaping=setTimeout(()=>{if(at==='verb'){shape=Room.clap(my.mix[HALL]);drawVerb()}},130)};
   function pageVerb(){
     const c=canvas('How the reverb dies away',true), full=()=>Room.full(my.mix[HALL]), home=Room.SPACES[full().type], k=(name,key,o)=>knob(name,{...o,home:()=>home[key]??0,get:()=>full()[key],set:v=>{const h={...full(),[key]:v},type=h.type,own=Object.fromEntries(Object.entries(h).filter(([q,v])=>q!=='type'&&q!=='size'&&v!==(home[q]??0)));if(type==='Chamber'&&!Object.keys(own).length)delete my.mix[HALL];else my.mix[HALL]={size:'Own',type,...own};mixNow();keep();if(key!=='ret')reshape()}});
-    $('tonerows').replaceChildren(roomSeg(()=>{if(!toneSet().reverb)toneTo({reverb:30});pageVerb()}),c,knobRow(5,
+    $('tonerows').replaceChildren(roomSeg(()=>{if(!toneSet().reverb)toneTo({reverb:30});pageVerb()}),presets('verb',()=>pageVerb()),c,knobRow(5,
       knob('Send',{min:0,max:100,step:1,home:()=>0,get:()=>toneSet().reverb||0,set:v=>toneTo({reverb:v}),say:pc,color:'#e8c25a'}),k('Decay','decay',{min:.2,max:10,log:true,say:v=>(+v).toFixed(2)+' s'}),k('Pre-delay','pre',{min:0,max:200,step:1,say:ms}),k('Size','big',{min:0,max:100,step:1,say:pc}),k('Early','early',{min:0,max:95,step:1,say:pc,dim:full().type==='Plate'}),
       k('Damping','damp',{min:1000,max:16000,log:true,say:hz}),k('Low cut','lo',{min:20,max:1000,log:true,say:hz}),k('High cut','hi',{min:1000,max:20000,log:true,say:hz}),k('Width','width',{min:0,max:100,step:1,say:pc}),k('Return','ret',{min:-24,max:12,step:.5,mid:0,say:db})),
-      el('span',{className:'soft',textContent:'Send is this part’s own. The rest is one room, shared by every part.'})); knobs[0].classList.add('mine'); shape=Room.clap(my.mix[HALL]); drawVerb();
+      el('span',{className:'soft',textContent:toneOf.n===MASTER?'Send here is added to every part’s own. The rest is the one room they all share.':'Send is this part’s own. The rest is one room, shared by every part.'})); knobs[0].classList.add('mine'); shape=Room.clap(my.mix[HALL]); drawVerb();
+  }
+  /* ---- presets: ready-made ones for EQ, and your own for all three pages ----
+     Yours live on the shelf (songs.js) as preset:<page>:<when made>, {n: name, v: settings} as text, so they're there for every song and go to your other devices. */
+  const READY={eq:{Vocal:{high:2,eq:{b:{0:{on:true,f:90},2:{f:300,g:-2.5},4:{f:3200,g:2.5}}}},Warm:{low:3,high:-2.5},Bright:{low:-1.5,high:4,eq:{b:{5:{f:8000}}}},'Bass voice':{low:3,mid:2,eq:{b:{0:{on:true,f:40},1:{f:120},2:{f:350,g:-3},3:{f:1800}}}},
+    'Less boomy':{low:-4,eq:{b:{0:{on:true,f:100}}}},'Less boxy':{eq:{b:{2:{f:450,q:1.2,g:-5}}}},'Less harsh':{eq:{b:{4:{f:3000,q:1.4,g:-4.5}}}},'Softer esses':{eq:{b:{6:{f:7000,g:-5}}}},Telephone:{mid:4,eq:{b:{0:{on:true,f:300},3:{f:1500},7:{on:true,f:3400,s:24}}}}}};
+  const flat=o=>o&&typeof o==='object'?'{'+Object.keys(o).sort().filter(k=>o[k]&&k!=='size').map(k=>k+':'+flat(o[k])).join()+'}':String(o);
+  const nowSet={eq:()=>{const {low,mid,high,eq}=toneSet();return clean({low,mid,high,eq})},comp:()=>toneSet().comp||null,verb:()=>({size:'Own',type:'Chamber',...my.mix[HALL]})};
+  const putSet={eq:v=>toneTo({low:0,mid:0,high:0,eq:0,...v}),comp:v=>toneTo({comp:v}),verb:v=>{if(Object.keys(v).some(k=>k!=='size'&&k!=='type')||v.type!=='Chamber')my.mix[HALL]=v;else delete my.mix[HALL];if(!toneSet().reverb)toneTo({reverb:30});else{mixNow();keep()}}};
+  const own=p=>Object.entries(shelfNow()).filter(([k,[,v]])=>v&&k.startsWith('preset:'+p+':')).flatMap(([k,[,v]])=>{try{const d=JSON.parse(v);return [{k,n:d.n,v:d.v}]}catch(e){return []}}).sort((a,b)=>a.n.localeCompare(b.n));
+  function presets(p,again){
+    const mine=own(p), ready=Object.entries(READY[p]||{}).map(([n,v])=>({n,v})), now=nowSet[p](), empty=!now||flat(now)==='{}', is=empty?null:[...mine,...ready].find(x=>flat(x.v)===flat(now)), pick=el('select',{className:'btn',ariaLabel:'Presets'});
+    const group=(label,l)=>l.length?[el('optgroup',{label},...l.map(x=>{const o=el('option',{textContent:x.n});o.selected=x===is;return o}))]:[], all=[...ready,...mine];
+    const none=el('option',{textContent:mine.length+ready.length?'Presets':'No presets yet'}); none.selected=!is; pick.append(none,...group('Ready-made',ready),...group('Yours',mine)); pick.disabled=!all.length;
+    pick.onchange=()=>{const x=all[pick.selectedIndex-1];if(x){toneOf.hear=null;putSet[p](structuredClone(x.v));log('preset: '+p)}again()};
+    const save=el('button',{className:'btn',textContent:'Save as preset',disabled:empty,onclick:()=>{const n=prompt('Name this preset',is?.k?is.n:'')?.trim().slice(0,30);if(!n)return;const old=own(p).find(x=>x.n===n);if(old&&!confirm(`Replace your preset “${n}”?`))return;shelve({[old?.k||`preset:${p}:${Date.now()}`]:JSON.stringify({n,v:nowSet[p]()})});again()}});
+    const away=el('button',{className:'btn',textContent:'Delete',ariaLabel:'Delete this preset',onclick:()=>{if(confirm(`Delete your preset “${is.n}”? The sound here stays as it is.`)){shelve({[is.k]:null});again()}}});
+    return el('div',{className:'presets'},pick,is?.k?away:save);
   }
   /* ---- which page ---- */
   let looking=0; function look(){looking=0;if(!at||!toneOf||!pic?.isConnected)return;if(at==='eq')drawEq();else if(at==='comp')drawComp();if(at!=='verb')looking=requestAnimationFrame(look)}

@@ -16,7 +16,7 @@
 <body>
 
 <main id="songs" class="screen">
-  <div class="head"><h1>Songs</h1><span class="acts"><button id="removeall" class="link out" hidden>Remove all</button><button id="edit" class="link">Edit</button></span></div>
+  <div class="head"><h1>Songs</h1><span class="acts"><button id="fbsongs" class="link" hidden></button><button id="removeall" class="link out" hidden>Remove all</button><button id="edit" class="link">Edit</button></span></div>
   <input id="find" type="search" placeholder="Find a song" aria-label="Find a song">
   <div id="chips" role="group" aria-label="Playlists"></div>
   <div class="seg" id="sorts" role="group" aria-label="Order"><button data-sort="new">Newest</button><button data-sort="az">A to Z</button><button data-sort="my">My order</button></div>
@@ -30,6 +30,7 @@
   <div class="bar">
     <button id="back" class="link"><svg width="10" height="18" viewBox="0 0 10 18" aria-hidden="true"><path d="M8.5 1.5L1.500 9l7 7.500"/></svg>Songs</button>
     <div class="what"><h1 id="title"></h1><span id="time" class="num soft"></span></div>
+    <button id="fbopen" class="link" hidden></button>
     <button id="more" class="link" aria-label="Save, send and settings"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M5 13h.01M13 13h.01M21 13h.01"/></svg></button>
   </div>
   <p id="msg" role="status" hidden></p>
@@ -45,7 +46,7 @@
     </div>
     <button id="edopen" class="btn">Edit sections on the waveform</button>
     <div id="loops" class="grow scroll"></div>
-    <p id="keyhint" class="soft"><span><kbd>Space</kbd> play, pause</span><span><kbd>←</kbd><kbd>→</kbd> a bar</span><span><kbd>Shift</kbd> with them: a beat</span><span><kbd>↑</kbd><kbd>↓</kbd> section</span><span><kbd>L</kbd> loop on, off</span><span><kbd>S</kbd> split here</span><span><kbd>E</kbd> edit sections</span><span><kbd>+</kbd><kbd>−</kbd> zoom</span><span><kbd>⌘ Z</kbd> undo</span><span><kbd>Shift</kbd> while dragging: ignore the beat</span></p>
+    <p id="keyhint" class="soft"><span><kbd>Space</kbd> play, pause</span><span><kbd>←</kbd><kbd>→</kbd> a bar</span><span><kbd>Shift</kbd> with them: a beat</span><span><kbd>↑</kbd><kbd>↓</kbd> section</span><span><kbd>L</kbd> loop on, off</span><span><kbd>S</kbd> split here</span><span><kbd>E</kbd> edit sections</span><span><kbd>+</kbd><kbd>−</kbd> zoom</span><span><kbd>⌘ Z</kbd> undo</span><span><kbd>Shift</kbd> while dragging: ignore the beat</span><span id="fbkey" hidden><kbd>F</kbd> feedback</span></p>
   </section>
 
   <section id="tab-parts" class="grow pane" hidden>
@@ -176,6 +177,20 @@
   <p class="soft edhint"><span>Drag a join to move it</span><span>Click a join, up in the names, to make two into one</span><span>Click anywhere to go there</span><span><kbd>S</kbd> divide</span><span><kbd>1</kbd>–<kbd>7</kbd> name</span><span><kbd>Return</kbd> or double-click: your own name</span><span><kbd>Delete</kbd> join to the one before</span><span><kbd>Space</kbd> play, pause</span><span><kbd>↑</kbd><kbd>↓</kbd> section</span><span><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom</span><span><kbd>⌘ Z</kbd> undo</span><span><kbd>Shift</kbd> while dragging: ignore the beat</span></p>
 </div>
 
+<div id="feedback" role="dialog" aria-label="Feedback" tabindex="-1" hidden>
+  <div class="edbar"><button id="fbdone" class="link">Done</button><h2>Feedback</h2><span class="edright"><span id="fbcount" class="soft"></span></span></div>
+  <div id="fbbody"><nav id="fblist" aria-label="What to listen to"></nav>
+    <p id="fbnone" class="soft" hidden>Nothing to listen to just now.</p>
+    <section id="fbmain"><h1 id="fbtitle"></h1><ul id="fbask"></ul>
+      <div id="fbwave"><canvas id="fbpic" aria-hidden="true"></canvas><span id="fbnow"></span></div>
+      <div class="fbline"><span id="fbtime" class="num"></span><span id="fbstate" class="soft"></span></div>
+      <div class="fbkeys"><button id="fbplay" class="btn"></button><button id="fbagain" class="btn"><kbd>Return</kbd>From the start</button><button id="fbback" class="btn"><kbd>←</kbd>Back 1 s</button><button id="fbon" class="btn"><kbd>→</kbd>On 1 s</button><button id="fbprev" class="btn"><kbd>↑</kbd>Previous loop</button><button id="fbnext" class="btn"><kbd>↓</kbd>Next loop</button><button id="fbflip" class="btn" hidden></button></div>
+      <div class="fbkeys" id="fbparts" role="group" aria-label="Which part"></div><div class="fbkeys" id="fbrest" role="group" aria-label="The rest"></div>
+      <div class="fbkeys" id="fbanswers" role="group" aria-label="Your answer"></div>
+      <textarea id="fbtext" hidden aria-label="Your note" placeholder="Return saves it, Esc leaves it"></textarea><p id="fbsay" role="status"></p><ul id="fbsaid"></ul>
+      <p class="soft fbhint">Answers go to the Mini by themselves, with the part you’re hearing and the moment in the song. Yellow is where to listen hardest. <kbd>+</kbd><kbd>−</kbd> make a part on its own louder or quieter. <kbd>Esc</kbd> goes back to where you were.</p></section></div>
+</div>
+
 <div id="wordsheet" class="screen" role="dialog" aria-label="The words" hidden>
   <div class="head small"><button id="wordcancel" class="link">Cancel</button><h2>Words</h2><button id="wordsave" class="link">Save</button></div>
   <textarea id="wordtext" class="grow" aria-label="The words, one line each" placeholder="Paste or type the words, one line each"></textarea>
@@ -200,6 +215,7 @@
 <script src="lyrics.js"></script>
 <script src="export.js"></script>
 <script src="mini.js"></script>
+<script src="feedback.js"></script>
 <script src="edit.js"></script>
 <script src="copies.js"></script>
 </body>
