@@ -43,8 +43,8 @@ const Learn=(()=>{
   let power={}, now=null, began=null, sliding=false; // power: {part: [ll, rr, lr]}, its two channels' power and what they share; now: the track being tried; began: where you were, if this started the sound
   function weigh(ps){power={};if(!group())return;for(const p of ps){const [l,r]=p.channels;let a=0,b=0,c=0;for(let i=0;i<l.length;i+=5){a+=l[i]*l[i];b+=r[i]*r[i];c+=l[i]*r[i]}power[p.name]=[a,b,c]}ears(ps)}
   /* How loud each part is to the ear, for two things below. Weighted as in ITU-R BS.1770, like loudness() in made.py, but on 160 pieces of 0.4 seconds from all over the song, which is quick enough for a phone.
-     over: how many dB each singer is above everybody else together, only counting the pieces they sing in. whole: the full mix, in LUFS. starts: when the first sound comes, in seconds. */
-  let over={}, whole=-20, starts=0, bits={}; // bits: {part: its power in each of those pieces}
+     over: how many dB each singer is above everybody else together, only counting the pieces they sing in. whole: the full mix, in LUFS. starts: when the first sound comes, in seconds. hums: the same, or earlier if something quiet runs on into it. */
+  let over={}, whole=-20, starts=0, hums=0, bits={}; // bits: {part: its power in each of those pieces}
   const LOW=10**-6.931, sung=x=>{const on=x.map((_,k)=>k).filter(k=>x[k]>LOW), mean=on.reduce((s,k)=>s+x[k],0)/on.length; return on.filter(k=>x[k]>mean/10)}, power1=x=>{const on=sung(x);return on.reduce((s,k)=>s+x[k],0)/Math.max(1,on.length)}; // LOW: -70 LUFS. power1: how strong something is on average, not counting the silences
   const SHELF=[1.5308412300503478,-2.6509799951547297,1.169079079921587,-1.6636551132560204,.7125954280732254], CUT=[1,-2,1,-1.9891696736297957,.9891990357870394]; // b0 b1 b2 a1 a2, for 44.1 kHz
   function weighted(x,a,z,u,v,y){ // the power of u*left + v*right from a to z, after a run-up of a tenth of a second
@@ -52,14 +52,14 @@ const Learn=(()=>{
     for(let i=Math.max(0,a-4410);i<z;i++){const n=(u*x[i]+(v?v*y[i]:0))/32768,m=b0*n+p;p=b1*n-a1*m+q;q=b2*n-a2*m;const o=m+r;r=-2*m-c1*o+s;s=m-c2*o;if(i>=a)sum+=o*o} return sum/(z-a);
   }
   function ears(ps){
-    over={}; whole=-20; starts=0; bits={}; const len=ps[0]?.channels[0].length||0, W=Math.min(len,17640), l=singers(), many=Math.max(1,Math.min(160,Math.floor(len/W))), at=[...Array(many).keys()].map(k=>Math.floor((len-W)*k/Math.max(1,many-1))); if(!len)return;
+    over={}; whole=-20; starts=hums=0; bits={}; const len=ps[0]?.channels[0].length||0, W=Math.min(len,17640), l=singers(), many=Math.max(1,Math.min(160,Math.floor(len/W))), at=[...Array(many).keys()].map(k=>Math.floor((len-W)*k/Math.max(1,many-1))); if(!len)return;
     const e=ps.map(({name,channels:[x,y]})=>{if(!l.includes(name))return at.map(a=>weighted(x,a,a+W,1,0)+weighted(y,a,a+W,1,0)); const [u,v,g]=oneVoice(name); return at.map(a=>g*g*weighted(x,a,a+W,u,v,y))});
     const sum=x=>x.reduce((s,v)=>s+v,0), all=at.map((_,k)=>sum(e.map(x=>x[k]))); ps.forEach((p,i)=>bits[p.name]=e[i]);
     ps.forEach((p,i)=>{if(!l.includes(p.name))return;const on=sung(e[i]);if(on.length)over[p.name]=10*Math.log10(sum(on.map(k=>e[i][k]))/Math.max(1e-12,sum(on.map(k=>all[k]-e[i][k]))))});
     const on=sung(all); if(on.length) whole=-.691+10*Math.log10(sum(on.map(k=>all[k]))/on.length);
     // the first sound: a sixteenth of a second in a row within 20 dB of the song's usual level. The parts are added up first: what one takes away from another (Room, in a song from learning tracks) isn't heard
     const both=(a,z)=>{let p=0;for(let i=a;i<z;i+=5){let q=0,r=0;for(const {channels:[x,y]} of ps){q+=x[i];r+=y[i]}p+=q*q+r*r}return p/(z-a)}, usual=sum(at.map(a=>both(a,a+W)))/many, step=882, H=Math.min(Math.floor(len/step),6000); let row=0;
-    for(let k=0;k<H;k++) if(both(k*step,(k+1)*step)>usual/100){if(++row===3){starts=(k-2)*step/RATE;break}}else row=0;
+    for(let k=0;k<H;k++) if(both(k*step,(k+1)*step)>usual/100){if(++row===3){let j=k-2;starts=j*step/RATE;while(j>0&&both((j-1)*step,j*step)>usual/1000)j--;hums=j*step/RATE;break}}else row=0;
   }
   const oneVoice=n=>{const [a,b,c]=power[n]||[1,1,1],p=home(n)/100,t=(p<=0?p+1:p)*Math.PI/2,C=p?Math.cos(t):0,S=p?Math.sin(t):0,share=p<0?2*C:p>0?2*S:0,u=p>0?C+S:1,v=p<0?C+S:1; return [u,v,Math.sqrt(Math.min(4,(a+b+share*c)/Math.max(u*u*a+2*u*v*c+v*v*b,1e-9)))]}; // as one voice: this much of left and of right, then so much louder
   function voice(n){ // [how loud it is as one voice, and what that takes from the player's own way of making it one]
@@ -109,22 +109,25 @@ const Learn=(()=>{
   }
   /* The start of every track but the full mix: a bar of the key note, a bar of it with the click, and the song's first full bar follows on the next beat. Whatever comes before that bar, a pickup or silence, lies under the second bar.
      Where that bar is: the first beat 1 after the singing starts, by the song's own beats and beats in a bar (Record > Click, and here). Until you've moved it, the beat the singing starts on.
-     All in the song's own seconds: {tonic: a MIDI note, first: when that bar begins, beat: how long a beat lasts there, per: beats in a bar}. made.py makes the same sound from the same figures (HUSH, TAP and the sax). */
-  const HUSH=-19, TAP=-7, key=()=>my.key??song.key, moves=()=>speed==='set'?settings.semis:0; // the note, and the click before its own shape, in dB beside the song's loudness
+     All in the song's own seconds: {tonic: a MIDI note, first: when that bar begins, beat: how long a beat lasts there, per: beats in a bar}. made.py makes the same sound from the same figures (HUSH, TAP, KNOCK and the sax). */
+  const HUSH=-19, TAP=-7, KNOCK=[[520,.18,110],[870,-.29,150],[1240,.25,190],[1730,-.22,240],[2470,.18,300],[3380,-.13,380]], knock=t=>KNOCK.reduce((s,[f,a,d])=>s+a*Math.sin(2*Math.PI*f*t)*Math.exp(-d*t),0), key=()=>my.key??song.key, moves=()=>speed==='set'?settings.semis:0; // the note, and the click before its own shape, in dB beside the song's loudness. KNOCK: [Hz, how strong, how fast it dies]: wood with hardly a note of its own, the same on every beat(version 39). Record's click is another
   function intro(){
     if(!choice.intro||!Number.isFinite(key())) return null; const B=beatList(), per=beatsIn(), usual=60/bpm(); let j=B.findIndex(t=>t>=starts-usual/4); if(j<0||B.length<3) return null;
     const d=[];for(let i=j;i<j+per*2&&i<B.length-1;i++)d.push(B[i+1]-B[i]); if(!d.length)d.push(usual); const mid=middle(d), near=d.filter(x=>Math.abs(x-mid)<mid*.15), beat=near.length?near.reduce((s,x)=>s+x,0)/near.length:mid;
     const when=i=>i<0?B[0]+i*beat:B[i]??B.at(-1)+(i-B.length+1)*beat; while(when(j-1)>=starts-usual/4)j--; // beats the Mini only found later on: counted back from there
     if(my.one!=null) j+=((my.one-j)%per+per)%per; const tonic=55+(((key()+moves()-7)%12+12)%12); return {tonic,first:+Math.max(0,when(j)).toFixed(4),beat:+beat.toFixed(4),per,j};
   }
+  /* Under the two bars the song stays silent until BREATH seconds before the first sound, then comes up over RISE. That keeps a breath, a consonant, a pickup and humming, but not what's left on some recordings of the note that was given (Kiss). made.py does the same, by the same figures, at the top of every track. */
+  const BREATH=.5, RISE=.1, opens=()=>Math.max(0,hums-BREATH);
+  function shutGate(t0,at){const g=songGate.gain,c=ctx,t=c.currentTime;if(at<=t0)return;g.cancelScheduledValues(t);g.setValueAtTime(0,t);g.setValueAtTime(0,at);g.linearRampToValueAtTime(1,at+RISE)} // on the sound's clock
   let ringing=null; // the intro that's sounding: {nodes, g}
-  function hushTop(){const r=ringing;if(!r)return;ringing=null;const t=r.c.currentTime;try{const v=r.g.gain.value;r.g.gain.cancelScheduledValues(t);r.g.gain.setValueAtTime(v,t);r.g.gain.linearRampToValueAtTime(0,t+.05);for(const n of r.nodes)n.stop(t+.06)}catch(e){}}
+  function hushTop(){const r=ringing;if(!r)return;ringing=null;const t=r.c.currentTime;try{const v=r.g.gain.value;r.g.gain.cancelScheduledValues(t);r.g.gain.setValueAtTime(v,t);r.g.gain.linearRampToValueAtTime(0,t+.05);for(const n of r.nodes)n.stop(t+.06);const s=r.gate.gain,w=s.value;s.cancelScheduledValues(t);s.setValueAtTime(w,t);s.linearRampToValueAtTime(1,t+.02)}catch(e){}}
   const kLoud=f=>{const w=2*Math.PI*f/RATE,size=(b0,b1,b2,a1,a2)=>Math.hypot(b0+b1*Math.cos(w)+b2*Math.cos(2*w),b1*Math.sin(w)+b2*Math.sin(2*w))/Math.hypot(1+a1*Math.cos(w)+a2*Math.cos(2*w),a1*Math.sin(w)+a2*Math.sin(2*w));return size(...SHELF)*size(...CUT)};
   function ring(P,t0,rate){ // t0: when its first bar begins, on the sound's clock
     const c=ctx, g=c.createGain(), nodes=[], f=440*2**((P.tonic-69)/12), a=[0,...saxTone(f,Math.floor(Math.min(64,9000/f)))], lufs=-.691+10*Math.log10(a.reduce((s,x,i)=>s+(i?(x*kLoud(i*f))**2:0),0)), bar=P.per*P.beat/rate, end=t0+2*bar; g.connect(outlet); // in both ears: twice half a square
     const o=c.createOscillator(), env=c.createGain(), v=dB(whole+HUSH-lufs); o.setPeriodicWave(c.createPeriodicWave(new Float32Array(a.length),new Float32Array(a),{disableNormalization:true})); o.frequency.value=f; env.gain.setValueAtTime(0,t0);env.gain.linearRampToValueAtTime(v,t0+.07);env.gain.setValueAtTime(v,end-.12);env.gain.linearRampToValueAtTime(0,end); o.connect(env).connect(g); o.start(t0); o.stop(end+.02); nodes.push(o);
-    for(let i=0;i<P.per;i++){const n=Math.round(RATE*.09),b=c.createBuffer(1,n,RATE),x=b.getChannelData(0),s=c.createBufferSource();for(let k=0;k<n;k++)x[k]=SOUNDS.Wood(k/RATE,!i)*(i?.6:1)*dB(whole+TAP);s.buffer=b;s.connect(g);s.start(t0+bar+i*P.beat/rate);nodes.push(s)}
-    ringing={c,g,nodes}; const me=ringing; o.onended=()=>setTimeout(()=>{g.disconnect();if(ringing===me)ringing=null},300);
+    for(let i=0;i<P.per;i++){const n=Math.round(RATE*.09),b=c.createBuffer(1,n,RATE),x=b.getChannelData(0),s=c.createBufferSource();for(let k=0;k<n;k++)x[k]=knock(k/RATE)*dB(whole+TAP);s.buffer=b;s.connect(g);s.start(t0+bar+i*P.beat/rate);nodes.push(s)}
+    ringing={c,g,nodes,gate:songGate}; const me=ringing; o.onended=()=>setTimeout(()=>{g.disconnect();if(ringing===me)ringing=null},300);
   }
   /* The start of a track, as it will be on the file. The song itself is started for an exact moment, as it is for recording. */
   async function fromTop(){
@@ -133,7 +136,7 @@ const Learn=(()=>{
     if(!node||!ctx||ctx.state==='closed'){put();drawTry();return go(true)} // asleep: it opens the song again first
     going=true; try{
       const c=ctx; if(c.state==='running'&&Date.now()-lastUse>1500)await soon(c.suspend(),500); if(!await soon(c.resume(),2500)&&c.state!=='running'){says='The sound didn’t start. Tap once more.';status();return} if(c!==ctx||now!==t) return;
-      put(); const rate=trial.own?1:settings.speed/100, T=P.first-2*P.per*P.beat, a=Math.max(0,T), t0=c.currentTime+.25; await playAt(a,t0+(a-T)/rate); if(c===ctx&&now===t)ring(P,t0,rate); restarts=0; log('trying the start of a learning track');
+      put(); const top=opens(), rate=trial.own?1:settings.speed/100, T=P.first-2*P.per*P.beat, a=Math.max(0,T), t0=c.currentTime+.25; if(top>a)shutGate(t0,t0+(top-T)/rate); await playAt(a,t0+(a-T)/rate); if(c===ctx&&now===t)ring(P,t0,rate);else songGate?.gain.cancelScheduledValues(0),songGate?.gain.setValueAtTime(1,ctx?.currentTime||0); restarts=0; log('trying the start of a learning track');
     }finally{going=false} window.draw(); drawTry();
   }
   const fairWords=()=>{const l=singers().filter(n=>!off.has(n));return l.length?`Evened out, so that every part stands out as much: ${l.map(n=>partLabel(n)+' '+sign(Math.round(restAt(n)))).join(', ')}.`:''};
@@ -186,5 +189,5 @@ const Learn=(()=>{
       if(r.ok){log(`asked for ${count()} learning tracks`);says='';job={state:'waiting'};looks=0;clearTimeout(wait);wait=setTimeout(look,700)} else says=r.status===404?'The Mini doesn’t have this song any more.':r.status===429?'The Mini has ten sets waiting already.':r.status===507?'The Mini is short of space.':'The Mini didn’t understand that. Open the song again and try once more.'}
     catch(e){log('learning tracks: '+e.message);says='Can’t reach the Mini. Is Tailscale on?'} sending=false; status();
   };
-  return {open,group,weigh,places,usual,turned,under,restAt,intro,get whole(){return whole},row:make=>group()?[make('Learning tracks','A full mix, and one for each part',open)]:[]};
+  return {open,group,weigh,places,usual,turned,under,restAt,intro,get opens(){return opens()},get whole(){return whole},row:make=>group()?[make('Learning tracks','A full mix, and one for each part',open)]:[]};
 })();

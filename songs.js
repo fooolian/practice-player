@@ -33,6 +33,12 @@ const sorted=(T,l)=>[...l].sort((a,b)=>(order==='az'?0:order==='new'?(T['came:'+
 const shelfWords=()=>{const T=shelfNow();return `Songs page: ${order}, ${playlists(T).length} playlists, ${Object.keys(T).length} things${shelfBad?', '+shelfBad:''}`};
 
 /* ---- the page ---- */
+/* How new the words on this device are. worded: when the Mini last changed them, written in the song file since 27 Dec 2026. A copy of your own carries when you last changed it, and says so once the Mini has listened again (sung). */
+const clockOn=t=>{const d=new Date(t);return d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}; // apart, because Safari puts “at” between them
+function wordsSince(s){
+  const m=s.my||{}, at=m.when?.lyrics||0, own=m.lyrics?.length&&at>1e12, timed=own&&m.lyrics.some(l=>l.sung);
+  if(own&&(timed||at>=(s.worded||0))) return `Your words ${clockOn(at)}${timed?', timed by the Mini':''}`; return s.worded&&s.lyrics?.length?'Words '+clockOn(s.worded):'';
+}
 async function drawSongs(){
   const n=++drawing, takesNow=(await allTakes().catch(()=>[])), all=await allSongs().catch(e=>{log('store: '+e.message);return []}); if(n!==drawing||dragging) return;
   const sung=takesNow.filter(t=>!t.binned), T=settle(all,new Set(takesNow.map(t=>t.song))), lists=playlists(T), q=$('find').value.trim().toLowerCase();
@@ -41,7 +47,7 @@ async function drawSongs(){
   const away=q||looking==='new'?[]:far.filter(s=>!list||within(T,list.id,s.id)), moves=editing&&order==='my';
   $('list').replaceChildren(...rows.map(s=>{
     const m=s.my||{}, n=m.loops?.length, k=sung.filter(t=>t.song===s.id).length, tk=k?k+(k>1?' takes':' take'):'', fresh=isNew(T,s), open=el('button',{onclick:()=>openSong(s)},el('span',{className:'named'},el('b',{textContent:s.title}),...(fresh?[el('i',{className:'fresh',textContent:'New'})]:[])),
-      el('span',{className:'soft',textContent:(s.own?['Your recording',mmss(s.seconds||0),tk]:[s.artist,keyName(m.key??s.key,s.minor),Math.round(m.bpm??s.bpm)+' bpm',n?n+(n>1?' loops':' loop'):'',tk]).filter(Boolean).join(' · ')}));
+      el('span',{className:'soft',textContent:(s.own?['Your recording',mmss(s.seconds||0),tk]:[s.artist,keyName(m.key??s.key,s.minor),Math.round(m.bpm??s.bpm)+' bpm',n?n+(n>1?' loops':' loop'):'',tk]).filter(Boolean).join(' · ')}),...(wordsSince(s)?[el('span',{className:'soft since',textContent:wordsSince(s)})]:[]));
     const row=el('div',{className:'row'},open); if(!editing||s===EXAMPLE) return row; row.dataset.id=s.id;
     row.append(list?el('button',{className:'out',textContent:'Take out',ariaLabel:`Take ${s.title} out of ${list.name}`,onclick:()=>{shelve({[`in:${list.id}:${s.id}`]:false});note(`“${s.title}” is out of ${list.name}. It’s still in All.`);drawSongs()}}):
       el('button',{className:'out',textContent:'Remove',ariaLabel:'Remove '+s.title,onclick:()=>removeOne(s,k,tk,sung)}));

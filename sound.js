@@ -1,6 +1,6 @@
 'use strict';
 /* The sound. Every part goes through one stretcher, so they can't drift apart. Traps found so far are in ../CLAUDE.md. */
-let ctx=null,node=null,master=null,bus=null,outlet=null,lanes=[],slots=[],micOn=false,clock=null,length=0,playing=false,pos=0,lastUse=0;
+let ctx=null,node=null,master=null,bus=null,songGate=null,outlet=null,lanes=[],slots=[],micOn=false,clock=null,length=0,playing=false,pos=0,lastUse=0;
 const settings={speed:100,semis:0,loop:null}; // speed in %, loop as [start,end] in seconds
 const mem=(()=>{try{return JSON.parse(localStorage.getItem('practice-log')||'[]')}catch(e){return []}})();
 function log(s){mem.push(new Date().toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' '+s);while(mem.length>200)mem.shift();try{localStorage.setItem('practice-log',JSON.stringify(mem))}catch(e){}}
@@ -13,7 +13,7 @@ function startSound(){
   const c=ctx=new AudioContext({latencyHint:'playback',sampleRate:RATE}); c.onstatechange=()=>{if(c===ctx)log('sound: '+c.state)};
   c.started=soon(c.resume(),4000);
   master=c.createGain(); const lim=c.createDynamicsCompressor(); // only catches stray peaks
-  lim.threshold.value=-1;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.08;lim.knee.value=0; outlet=c.createGain(); bus=channel(c,master,outlet,c.createGain()); outlet.connect(lim).connect(c.destination); // bus: the master channel, after every part and the room; outlet: everything you hear, before the limiter's own few milliseconds
+  lim.threshold.value=-1;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.08;lim.knee.value=0; outlet=c.createGain(); songGate=c.createGain(); songGate.connect(outlet); bus=channel(c,master,songGate,c.createGain()); outlet.connect(lim).connect(c.destination); // bus: the master channel, after every part and the room; songGate: always open, but for the first moment of a learning track (learn.js); outlet: everything you hear, before the limiter's own few milliseconds
   lastUse=Date.now(); return c;
 }
 async function stopSound(){

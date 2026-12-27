@@ -33,7 +33,8 @@ const Feedback=(()=>{
   }
   /* ---- the sound: every part from the same moment, round and round ---- */
   function load(i){
-    const l=items[i]; if(!l) return null; if(!cache.has(l.id)){const p=Promise.all([...l.files,...(l.was||[])].map(async f=>out.decodeAudioData(await(await ask('/check/'+f,30000)).arrayBuffer())));p.catch(()=>cache.delete(l.id));cache.set(l.id,p);p.then(b=>{if(open&&it()?.id===l.id){sound=b;paint()}},()=>{})}
+    const l=items[i]; if(!l) return null; if(!cache.has(l.id)){const p=Promise.all([...l.files,...(l.was||[])].map(async f=>out.decodeAudioData(await(await ask('/check/'+f,30000)).arrayBuffer())));p.catch(()=>cache.delete(l.id));cache.set(l.id,p)}
+    cache.get(l.id).then(b=>{if(open&&it()?.id===l.id&&sound!==b){sound=b;paint()}},()=>{}); // every time, or a loop fetched ahead has no picture when you get to it
     const near=new Set([n-1,n,n+1,n+2,i].map(k=>items[k]?.id)); for(const k of [...cache.keys()])if(!near.has(k))cache.delete(k); return cache.get(l.id);
   }
   function halt(){src.forEach(s=>{try{s.stop()}catch(e){} s.disconnect()});gains.forEach(g=>g.disconnect());src=[];gains=[]}
