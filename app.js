@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='36', $=id=>document.getElementById(id);
+const VERSION='37', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -200,9 +200,11 @@ const bpm=()=>my?.bpm??song?.bpm??100;
 function near(t){const b=song.beats;if(!my.snap)return t;if(!b?.length){const q=60/song.bpm;return Math.round(t/q)*q}return b.reduce((a,x)=>Math.abs(x-t)<Math.abs(a-t)?x:a,b[0])}
 function step(t,d){const b=song.beats;if(!my.snap)return t+d*.05;if(!b?.length)return near(t+d*60/song.bpm);const n=d>0?b.find(x=>x>t+.02):b.findLast(x=>x<t-.02);return n??t}
 /* Changes to sections and saved loops can be undone (Cmd-Z), back to when the song was opened. */
-let past=[]; const undoable=()=>{past.push(JSON.stringify([my.sections??null,my.loops,settings.loop]));if(past.length>60)past.shift()};
+let past=[]; const undoable=line=>{past.push(JSON.stringify([my.sections??null,my.loops,settings.loop,line]));if(past.length>60)past.shift()};
 function undo(){
-  if(!past.length){say('Nothing left to undo.');setTimeout(()=>say(''),2500);return} const [s,l,on]=JSON.parse(past.pop()); if(s)my.sections=s;else delete my.sections; my.loops=l; settings.loop=on; from=null;
+  if(!past.length){say('Nothing left to undo.');setTimeout(()=>say(''),2500);return} const [s,l,on,line]=JSON.parse(past.pop()); nudged=null;
+  if(line&&my.lyrics?.[line.k]?.text===line.text){my.lyrics[line.k].a=line.a;if(JSON.stringify(my.lyrics.map(x=>[x.a,x.text]))===JSON.stringify((song.lyrics||[]).map(x=>[x.a,x.text])))delete my.lyrics} // a line you nudged (lyrics.js)
+  if(s)my.sections=s;else delete my.sections; my.loops=l; settings.loop=on; from=null;
   follow(); change({active:playing,input:pos=hold(pos)}); my.pos=pos; keep(); draw();
 }
 function setLoop(a,b){a=Math.max(0,a);b=Math.min(length,b);if(b-a<.15)return false;settings.loop=[a,b];change(pos>=b||pos<a?{active:playing,input:pos=a}:{active:playing});return true}
@@ -416,7 +418,7 @@ function loopKey(){
   const l=settings.loop; if(l){lost=list==='sections'&&picked()>=0?null:[...l];$('loopoff').onclick();return}
   if(lost&&pos>=lost[0]-1&&pos<=lost[1]+1){from=null;setLoop(...lost);draw();return} from=null; const i=here(),at=follow(); settings.loop=[secs()[i].a,ends(i)]; change({active:playing,input:pos=hold(at)}); draw(); // stays where it is, unlike the Loop button
 }
-const KEYED={ArrowLeft:e=>walk(-1,e),ArrowRight:e=>walk(1,e),ArrowUp:()=>secKey(-1),ArrowDown:()=>secKey(1),l:loopKey,s:()=>{if(!onView('song'))return;if(list!=='sections'){list='sections';from=null;draw()}follow();splitHere()},'+':()=>zoom(1.4),'=':()=>zoom(1.4),'-':()=>zoom(1/1.4),_:()=>zoom(1/1.4)};
+const KEYED={ArrowLeft:e=>walk(-1,e),ArrowRight:e=>walk(1,e),ArrowUp:()=>secKey(-1),ArrowDown:()=>secKey(1),l:loopKey,s:()=>{if(!onView('song'))return;if(list!=='sections'){list='sections';from=null;draw()}follow();splitHere()},'+':()=>zoom(1.4),'=':()=>zoom(1.4),',':()=>nudgeLine(-.1),'.':()=>nudgeLine(.1),'-':()=>zoom(1/1.4),_:()=>zoom(1/1.4)};
 const walk=(d,e)=>{jump(hold(follow()+d*60/bpm()*(e.shiftKey?1:4)));my.pos=pos;keep();tick()};
 addEventListener('keydown',e=>{
   if(e.key==='Tab')tabbing=true; if($('player').hidden||e.isComposing)return; const t=e.target, sheet=document.querySelector('#sheet:not([hidden]),.over:not([hidden])'), at=t.closest?.('button,summary,input,select,textarea');

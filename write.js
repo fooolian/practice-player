@@ -43,7 +43,7 @@ const Writing=(()=>{
   const now=()=>lines.map(({id,a,text,near})=>({id,a,text,near}));
   function before(what){const t=Date.now();if(what!=='line'&&kind===what&&t-keyAt<1500){keyAt=t;return}were.push(now());if(were.length>200)were.shift();again=[];kind=what;keyAt=t}
   function store(){
-    lastKey=Date.now(); const w=filled().map(l=>({a:l.a,text:l.text.trim()})); if(plain(w)===plain(song.lyrics||[]))delete my.lyrics;else my.lyrics=w; // the same as the Mini's: then they are the Mini's
+    lastKey=Date.now(); const w=filled().map(l=>({a:l.a,text:l.text.trim()})); if(plain(w)===plain(song.lyrics||[]))delete my.lyrics;else my.lyrics=withSung(w); // the same as the Mini's: then they are the Mini's
     nears.clear(); for(const l of filled())if(l.near!==null&&l.a===null)nears.set(l.text.trim(),l.near); saved=plain(words()); clocks(); guess(); keep(); bar(); mark();
   }
   function typed(l){

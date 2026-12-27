@@ -2,7 +2,8 @@
    song.lyrics is what the Mini found; my.lyrics is your own copy, made at the first change, and always wins (as with sections).
    Each line is {a: start in seconds, or null when nobody has timed it yet, text}. A line runs until the next one starts.
    Words come with the song or are pasted in here. Timing: from the Mini, from pasted [mm:ss.xx] times, or by tapping along.
-   A line from the Mini may also have w: [[which word, seconds after the line's start]], for the words it's sure of (see 'single words' below). */
+   A line from the Mini may also have w: [[which word, seconds after the line's start]], for the words it's sure of (see 'single words' below).
+   A line of your own may have sung: [[which word, seconds into the song]]: the Mini listened again after you corrected the words, and sent these back. */
 const words=()=>my?.lyrics||song?.lyrics||[], myWords=()=>my.lyrics??=words().map(({a,text})=>({a,text}));
 const lineAt=t=>{const w=words();let k=-1;for(let i=0;i<w.length;i++)if(w[i].a!==null&&w[i].a<=t+.03)k=i;return k};
 const lineEnd=i=>{const w=words();for(let k=i+1;k<w.length;k++)if(w[k].a!==null)return w[k].a;return length};
@@ -59,15 +60,19 @@ function follow1(force){
 }
 /* ---- single words ----
    Each word lights as it's sung, but only where the Mini is sure when that is (prepare/lyrics/words.py). A word it isn't sure of lights with the one before it, and a line with no word times lights whole.
-   Your own copy of the words never holds word times: they're looked up in the Mini's by what was sung when. So a corrected line keeps the times of the words you left alone,
+   Your own copy holds none until the Mini has listened again (sung). Until then, and in a line you've reworded since, they're looked up in the Mini's by what was sung when. So a corrected line keeps the times of the words you left alone,
    and a line whose start you move keeps its words where they are: on hand-timed songs, the other words were nearly always right even where the line's start was out. */
 let pieces=[], wordNow=-1; // the line being sung, cut up: [{e: what's on the screen, text, t: when it lights}]
+/* Saving the words again keeps what the Mini sent for every line you left alone, and gives it back to one you change and then undo. */
+const heardAgain=new Map(), withSung=w=>{const id=l=>song.id+'|'+l.a+'|'+l.text.trim();for(const l of my.lyrics||[])if(l.sung)heardAgain.set(id(l),l.sung);return w.map(l=>{const s=heardAgain.get(id(l));return s?{...l,sung:s}:l})};
 const asSung=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,''), wordsIn=t=>t.split(/\s+/).filter(Boolean);
 /* The Mini's words in a row: {is, t: seconds or null, first: it starts a line}. */
 const miniSang=()=>(song.lyrics||[]).flatMap(l=>{const at=new Map(l.a===null?[]:[[0,0],...(l.w||[])]);return wordsIn(l.text).map((x,k)=>({is:asSung(x),t:at.has(k)?l.a+at.get(k):null,first:!k}))});
 /* When the words of line i light: [[which word, seconds into the song]], without its first word, which is the line's own start. */
 function sungAt(i){
-  const l=words()[i]; if(l.a===null||!song.lyrics) return []; if(!my.lyrics) return (l.w||[]).map(([k,t])=>[k,l.a+t]);
+  const l=words()[i]; if(l.a===null) return [];
+  if(my.lyrics&&Array.isArray(l.sung)){const n=wordsIn(l.text).length,end=lineEnd(i),out=[];let k0=0,t0=l.a+.04;for(const [k,t] of l.sung)if(k>k0&&k<n&&t>t0&&t<end){out.push([k,t]);k0=k;t0=t+.04}if(out.length)return out}
+  if(!song.lyrics) return []; if(!my.lyrics) return (l.w||[]).map(([k,t])=>[k,l.a+t]);
   const T=wordsIn(l.text).map(asSung), all=miniSang(), end=lineEnd(i); let from=-1,best=9; // where this line begins in the Mini's words: no further than a second away, or it was listening in the wrong place
   all.forEach((x,j)=>{if(x.t===null)return;const far=Math.abs(x.t-l.a);if(far>1)return;const same=x.is===T[0],rank=(x.first&&same?0:same?2:x.first?4:9)+far;if(rank<best){best=rank;from=j}});
   if(from<0||best>=9) return []; const F=all.slice(from,from+T.length+4),n=T.length,m=F.length,L=Array.from({length:n+1},()=>new Uint8Array(m+1));
@@ -90,6 +95,15 @@ $('wordlist').addEventListener('pointerdown',e=>{byMouse=e.pointerType==='mouse'
 for(const e of ['touchmove','wheel']) $('wordlist').addEventListener(e,()=>{letGo=Date.now()},{passive:true});
 $('loopline').onclick=()=>{const k=lineAt(singing());if($('loopline').ariaPressed==='true'){$('loopoff').onclick()}else if(k>=0){from=null;pos=words()[k].a;settings.loop=[pos,lineEnd(k)];change({active:playing,input:pos});my.pos=pos;keep()}draw()};
 document.querySelectorAll('[data-late]').forEach(b=>b.onclick=()=>{const k=lineAt(singing());if(k<0)return;const w=myWords(),lo=k?(w[k-1].a??0)+.1:0,was=[w[k].a,lineEnd(k)],l=settings.loop;w[k].a=Math.max(lo,Math.min(lineEnd(k)-.1,w[k].a+ +b.dataset.late));if(l&&Math.abs(l[0]-was[0])<.01)settings.loop=[w[k].a,l[1]];keep();land(w[k].a);follow1(true)});
+/* , and . : the line that's lit starts a little earlier or later, and the music carries on. If the next line has only just lit (0.3 seconds, too soon to have pressed for that one), they mean the line before, the one you were hearing. Moved later than where the music is, it goes out for a moment: for 3 seconds the keys still mean that line.
+   One Cmd-Z takes back all the taps on one line. */
+let nudged=null, hush=0;
+function nudgeLine(d){
+  if(!onView('lyrics')||tapping!==null||Writing.on()||song===EXAMPLE) return; const t=singing(); let k=lineAt(t); if(playing&&k>0&&words()[k-1].a!==null&&t-words()[k].a<.3*settings.speed/100&&began<words()[k].a-.25)k--; const now=performance.now(), more=nudged&&nudged.song===song&&now-nudged.at<3000&&(k===nudged.k||k<nudged.k&&!words().slice(k+1,nudged.k).some(l=>l.a!==null))&&words()[nudged.k]?.text===nudged.text;
+  if(more)k=nudged.k; if(k<0) return; const l=words()[k], was=l.a, lo=(words().slice(0,k).findLast(x=>x.a!==null)?.a??-.1)+.1, to=+Math.max(lo,Math.min(lineEnd(k)-.1,was+d)).toFixed(3), loop=settings.loop; if(to===was) return;
+  if(!more){undoable({k,a:was,text:l.text});nudged={song,k,text:l.text,from:was}} nudged.at=now; myWords()[k].a=to; if(loop&&Math.abs(loop[0]-was)<.01)setLoop(to,loop[1]); keep(); follow1();
+  const off=Math.round((to-nudged.from)*100)/100; say(off?`This line: ${Math.abs(off).toFixed(2)} s ${off<0?'earlier':'later'}`:'This line: back where it was'); clearTimeout(hush); hush=setTimeout(()=>say(''),2500);
+}
 /* When the words light: under the three dots. Earlier is to the left. */
 const drawAhead=()=>{const n=Math.round(ahead*100);$('setahead').value=-n;$('isahead').textContent=n?(Math.abs(n)/100).toFixed(2)+' s '+(n>0?'early':'late'):'On time'};
 $('setahead').home=-10; $('setahead').oninput=()=>{ahead=-$('setahead').value/100;localStorage.setItem('words-ahead',ahead);drawAhead();if(song&&!$('player').hidden)follow1(true)}; drawAhead();
@@ -101,7 +115,7 @@ $('wordall').onclick=()=>{
 };
 const shutBox=()=>{$('wordtext').blur();$('wordsheet').hidden=true;Writing.fit()};
 $('wordcancel').onclick=()=>{if($('wordtext').value===boxHad||confirm('Leave without saving what you changed here?'))shutBox()};
-$('wordsave').onclick=()=>{const w=readWords($('wordtext').value,words());if($('wordtext').value===boxHad){shutBox();return}if(w.length)my.lyrics=w;else if(song.lyrics?.length&&words().length)my.lyrics=[];else delete my.lyrics;shutBox();keep();draw()};
+$('wordsave').onclick=()=>{const w=readWords($('wordtext').value,words());if($('wordtext').value===boxHad){shutBox();return}if(w.length)my.lyrics=withSung(w);else if(song.lyrics?.length&&words().length)my.lyrics=[];else delete my.lyrics;shutBox();keep();draw()};
 $('wordtext').onfocus=$('wordtext').onblur=()=>setTimeout(Writing.fit);
 /* Tapping along: the song plays, you tap as each line starts. Only lines without a time: with some missing here and there, it goes from one lot to the next, starting a little before each. */
 const comesIn=i=>{const w=words(),p=i?w[i-1].a:null,near=Writing.near(w[i].text);return Math.max(0,p===null?0:p-2,near===undefined?0:near-8)}; // from just before the line above, or not long before where the music was when you put the words in
