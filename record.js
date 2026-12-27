@@ -164,8 +164,8 @@ const pin=n=>n<12?n+12*pipe.oct:n, octaveOf=n=>Math.floor(n/12), fullName=n=>KEY
 let sounding=null, heardNote=0;
 /* How strong each overtone is. Small open headphones hardly play anything under 200 Hz, so low notes are carried by their overtones: the ear fills in the note itself. */
 /* Sax: a warm buzz low down, nearly pure high up. Low notes go through a fixed "body": even up to 550 Hz, then two smaller bumps near 1,000 and 2,000 Hz, which are the buzz, and little above.
-   BODY is [Hz, dB]. High notes have set overtones instead (PURE, dB), and the two are blended in between. Up to F#3 every note has the same mix of overtones. The buzz carries on an octave further up than in the real thing (g), softened above 2,500 Hz so it doesn't turn harsh. Drawn by hand from measuring a tuner app's sax; no sound of its is used. */
-const BODY=[[30,-5],[150,-3],[300,0],[480,0],[560,-5],[720,-18],[860,-15],[980,-11],[1100,-15],[1300,-27],[1600,-21],[2000,-19],[2500,-20],[3100,-34],[4500,-40],[9000,-60]], PURE=[0,-16,-20,-41,-51,-56,-66];
+   BODY is [Hz, dB]. High notes have set overtones instead (PURE, dB), and the two are blended in between. Up to F#3 every note has the same mix of overtones. The buzz carries on an octave further up than in the real thing (g), softened above 2,500 Hz so it doesn't turn harsh. The two bumps are 5 and 6 dB lower since version 38, because it was a little too buzzy; the warmth below them is as it was. Drawn by hand from measuring a tuner app's sax; no sound of its is used. */
+const BODY=[[30,-5],[150,-3],[300,0],[480,0],[560,-5],[720,-19],[860,-20],[980,-16],[1100,-20],[1300,-32],[1600,-27],[2000,-25],[2500,-26],[3100,-39],[4500,-46],[9000,-66]], PURE=[0,-16,-20,-41,-51,-56,-66];
 function saxTone(f,n){
   const g=Math.max(92,f/2), mix=Math.max(0,Math.min(1,Math.log2(g/230)/.65)), soft=h=>h>2500?-6*Math.log2(h/2500):0, body=h=>{let i=1;while(i<BODY.length-1&&BODY[i][0]<h)i++;const [a,x]=BODY[i-1],[b,y]=BODY[i];return x+(y-x)*Math.max(0,Math.min(1,Math.log(h/a)/Math.log(b/a)))};
   return Array.from({length:n},(_,i)=>dB(body((i+1)*g)*(1-mix)+(PURE[i]??-80)*mix+soft((i+1)*f)));

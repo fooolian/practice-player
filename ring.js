@@ -60,7 +60,8 @@ const Ring=(()=>{
   }
   const lift=ok=>e=>{const f=finger;if(!f||e.pointerId!==f.id)return;finger=null;
     if(pipe.many){if(!(ok&&f.was&&!f.slid)&&!held.includes(now))held.splice(f.was?f.place:held.length,0,now);store();give(()=>held)}else{store();give(()=>[now],Math.max(.12,.6-(Date.now()-f.began)/1000))} draw()};
-  const hop=d=>{const was=now;now=Math.max(LOW,Math.min(TOP,now+d));if(!pipe.many||held.length===1&&held[0]===was){held=[now];my.root=undefined}store();give(()=>pipe.many?held:[now],pipe.many?0:1.5);draw()};
+  /* The octave buttons, and the arrow keys. With Sustain on, an octave never stops a note: if the one in the middle is on, the same note an octave away joins it (version 38). If it's off, only the place moves. */
+  const hop=d=>{const was=now;now=Math.max(LOW,Math.min(TOP,now+d));if(pipe.many&&Math.abs(d)===12){if(now===was+d&&held.includes(was)&&!held.includes(now))held.push(now)}else if(!pipe.many||held.length===1&&held[0]===was){held=[now];my.root=undefined}store();give(()=>pipe.many?held:[now],pipe.many?0:1.5);draw()};
   function start(){
     const n=notesNow().map(pin); held=[...n]; awake=null; wake().then(()=>{if(ctx&&awake===ctx)log(`note circle: sound ${Math.round(1000*(ctx.baseLatency||0))} + ${Math.round(1000*(ctx.outputLatency||0))} ms behind`)}); now=Math.max(LOW,Math.min(TOP,n[n.length-1])); if(n.length>1&&!pipe.many){pipe.many=true;put()} on=[]; finger=null;
     svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); for(const [a,v] of [['viewBox','-174 -174 348 348'],['role','slider'],['tabindex',0],['aria-label','The note'],['aria-valuemin',LOW],['aria-valuemax',TOP]])svg.setAttribute(a,v); svg.id='ring';

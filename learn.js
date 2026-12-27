@@ -110,7 +110,7 @@ const Learn=(()=>{
   /* The start of every track but the full mix: a bar of the key note, a bar of it with the click, and the song's first full bar follows on the next beat. Whatever comes before that bar, a pickup or silence, lies under the second bar.
      Where that bar is: the first beat 1 after the singing starts, by the song's own beats and beats in a bar (Record > Click, and here). Until you've moved it, the beat the singing starts on.
      All in the song's own seconds: {tonic: a MIDI note, first: when that bar begins, beat: how long a beat lasts there, per: beats in a bar}. made.py makes the same sound from the same figures (HUSH, TAP and the sax). */
-  const HUSH=-7, TAP=5, key=()=>my.key??song.key, moves=()=>speed==='set'?settings.semis:0; // the note, and the click before its own shape, in dB beside the song's loudness
+  const HUSH=-19, TAP=-7, key=()=>my.key??song.key, moves=()=>speed==='set'?settings.semis:0; // the note, and the click before its own shape, in dB beside the song's loudness
   function intro(){
     if(!choice.intro||!Number.isFinite(key())) return null; const B=beatList(), per=beatsIn(), usual=60/bpm(); let j=B.findIndex(t=>t>=starts-usual/4); if(j<0||B.length<3) return null;
     const d=[];for(let i=j;i<j+per*2&&i<B.length-1;i++)d.push(B[i+1]-B[i]); if(!d.length)d.push(usual); const mid=middle(d), near=d.filter(x=>Math.abs(x-mid)<mid*.15), beat=near.length?near.reduce((s,x)=>s+x,0)/near.length:mid;

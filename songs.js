@@ -1,4 +1,5 @@
 'use strict';
+$('version').textContent='v'+VERSION; // which player this is, beside the title
 /* The Songs page: what's new, the order, and playlists.
    What belongs to the whole collection, and not to one song, is kept in one place, the shelf: {thing: [when it was changed, value]}. The things are small, so
    two devices can change different ones and both changes survive:

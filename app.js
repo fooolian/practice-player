@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='37', $=id=>document.getElementById(id);
+const VERSION='38', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -105,12 +105,18 @@ function closeUp(ps){
 function board(id){const c=$(id),w=c.clientWidth,h=c.clientHeight,r=devicePixelRatio||1;if(!w)return null;if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);return {g,w,h}}
 const chosen=()=>{const l=settings.loop;return l&&pull?.end>=0?pull.end?[l[0],pull.t]:[pull.t,l[1]]:l||(from!==null?[from,Math.max(from,shown())]:null)};
 const startOf=i=>pull?.k===i?pull.t:secs()[i].a; // where a section starts, or is being dragged to
+/* Times along both views. The strip has a tick every 30 seconds in a row of its own at the foot (TIMES), and a time wherever there's room for one; the close-up has them in a row at the top (TOP), closer together as you zoom in, giving way to the sections' names. */
+const TIMES=16, TOP=17, spaced=(per,room,steps)=>steps.find(n=>n*per>=room)||steps.at(-1);
+function stripTimes({g,w,h}){
+  const per=w/length, tick=spaced(per,5,[30,60,300,600]), named=spaced(per,44,[30,60,120,300,600,1200]), y=h-TIMES; g.font='11px -apple-system,system-ui,sans-serif'; g.textBaseline='alphabetic';
+  for(let t=tick;t<length;t+=tick){const X=t*per,n=t%named===0;g.fillStyle=n?'#6d7480':'#474d57';g.fillRect(X,y,1,n?4:3);if(!n)continue;const s=mmss(t),q=g.measureText(s).width;if(X+q/2>w-3)continue;g.fillStyle='#9aa1ac';g.fillText(s,X-q/2,h-4)}
+}
 function wave(){
   const at=shown(), l=chosen(); if(!length){$('time').textContent='';for(const c of ['wave','close'])board(c);return} $('time').textContent=(hand===null?mmss(at):mmss(at)+(at%1).toFixed(2).slice(1,3))+' / '+mmss(length); if(document.activeElement!==$('seek')||playing)$('seek').value=at;
   const b=board('wave'); if(!b) return; const {g,w,h}=b,x=t=>t/length*w;
   if(l){g.fillStyle='#2b5a4e';g.fillRect(x(l[0]),0,Math.max(2,x(l[1]-l[0])),h)}
-  const n=Math.floor(w/3); for(let i=0;i<n&&peaks.length;i++){let m=0;for(let j=Math.floor(i/n*peaks.length);j<(i+1)/n*peaks.length;j++)m=Math.max(m,peaks[j]);const y=Math.max(2,m*(h-12));g.fillStyle=i*3<x(at)?'#4fc3a1':'#6b727d';g.fillRect(i*3,(h-y)/2,2,y)}
-  g.fillStyle='#e6e8eb'; for(let i=1;i<secs().length;i++){const X=x(startOf(i));g.fillRect(X,0,1,7);g.fillRect(X,h-7,1,7)}
+  const H=h-TIMES, n=Math.floor(w/3); for(let i=0;i<n&&peaks.length;i++){let m=0;for(let j=Math.floor(i/n*peaks.length);j<(i+1)/n*peaks.length;j++)m=Math.max(m,peaks[j]);const y=Math.max(2,m*(H-6));g.fillStyle=i*3<x(at)?'#4fc3a1':'#6b727d';g.fillRect(i*3,(H-y)/2,2,y)}
+  g.fillStyle='#e6e8eb'; for(let i=1;i<secs().length;i++){const X=x(startOf(i));g.fillRect(X,0,1,7);g.fillRect(X,H-7,1,7)} stripTimes(b);
   g.fillStyle='#fff'; g.fillRect(Math.max(0,Math.min(w-2,x(at)-1)),0,2,h); closeView();
 }
 function closeView(){
@@ -118,10 +124,13 @@ function closeView(){
   g.fillStyle='#16181c'; if(x(0)>0)g.fillRect(0,0,x(0),h); if(x(length)<w)g.fillRect(x(length),0,w,h);
   if(l){g.fillStyle='#2b5a4e';g.fillRect(x(l[0]),0,Math.max(2,(l[1]-l[0])*per),h)}
   g.fillStyle='#3f4550'; const beats=song.beats?.length?song.beats:null,q=60/song.bpm; // the beats loops snap to
-  if(beats){for(const t of beats)if(t>a&&t<z)g.fillRect(x(t),0,1,h)}else for(let i=Math.max(0,Math.ceil(a/q));i*q<Math.min(z,length);i++)g.fillRect(x(i*q),0,1,h);
-  if(fine){const size=3/per; for(let k=Math.max(0,Math.floor(a/size));k*size<Math.min(z,length);k++){let m=0;for(let j=Math.floor(k*size*FINE),e=Math.max(j+1,(k+1)*size*FINE);j<e&&j<fine.length;j++)m=Math.max(m,fine[j]);const y=Math.max(2,m*(h-20));g.fillStyle=k*size<at?'#4fc3a1':'#8a919c';g.fillRect(x(k*size),(h-y)/2,2,y)}}
+  if(beats){for(const t of beats)if(t>a&&t<z)g.fillRect(x(t),TOP,1,h)}else for(let i=Math.max(0,Math.ceil(a/q));i*q<Math.min(z,length);i++)g.fillRect(x(i*q),TOP,1,h);
+  if(fine){const size=3/per; for(let k=Math.max(0,Math.floor(a/size));k*size<Math.min(z,length);k++){let m=0;for(let j=Math.floor(k*size*FINE),e=Math.max(j+1,(k+1)*size*FINE);j<e&&j<fine.length;j++)m=Math.max(m,fine[j]);const y=Math.max(2,m*(h-2*TOP));g.fillStyle=k*size<at?'#4fc3a1':'#8a919c';g.fillRect(x(k*size),(h-y)/2,2,y)}}
   if(l){g.fillStyle='#4fc3a1';for(const t of settings.loop?l:[from])g.fillRect(x(t)-1,0,2,h)}
-  g.font='500 12px -apple-system,system-ui,sans-serif'; g.textBaseline='top'; secs().forEach((s,i)=>{const t=startOf(i);if(t<a-span||t>z)return;const n=called(i),X=x(t);g.fillStyle='#1f2228';g.fillRect(X,0,g.measureText(n).width+10,17);g.fillStyle='#e6e8eb';if(i)g.fillRect(X,0,1,h);g.fillText(n,X+5,3)});
+  g.font='500 12px -apple-system,system-ui,sans-serif'; g.textBaseline='top';
+  const names=secs().map((s,i)=>{const X=x(startOf(i));return X<-2*w||X>w?null:[X,X+g.measureText(called(i)).width+10]}).filter(Boolean), every=spaced(per,64,[1,2,5,10,15,30]);
+  for(let t=Math.max(0,Math.ceil(a/every-1)*every);t<Math.min(z,length);t+=every){const s=mmss(t),X=x(t),q=g.measureText(s).width+8;if(names.some(([l,r])=>X<r+2&&X+q>l-2))continue;g.fillStyle='#6b727d';g.fillRect(X,0,1,7);g.fillStyle='#a9b0ba';g.fillText(s,X+4,3)}
+  secs().forEach((s,i)=>{const t=startOf(i);if(t<a-span||t>z)return;const n=called(i),X=x(t);g.fillStyle='#1f2228';g.fillRect(X,0,g.measureText(n).width+10,17);g.fillStyle='#e6e8eb';if(i)g.fillRect(X,0,1,h);g.fillText(n,X+5,3)});
   g.fillStyle='#fff'; g.fillRect(w/2-1,0,2,h); drawKnobs(g,w,h,x);
 }
 /* Smooth while playing: the close-up moves too fast for the ordinary 12 times a second. */
