@@ -46,7 +46,7 @@
     </div>
     <button id="edopen"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19z"/></svg>Edit sections</button>
     <div id="loops" class="grow scroll"></div>
-    <p id="keyhint" class="soft"><span><kbd>Space</kbd> play, pause</span><span><kbd>←</kbd><kbd>→</kbd> a bar</span><span><kbd>Shift</kbd> with them: a beat</span><span><kbd>↑</kbd><kbd>↓</kbd> section</span><span><kbd>L</kbd> loop on, off</span><span><kbd>S</kbd> split here</span><span><kbd>E</kbd> edit sections</span><span><kbd>W</kbd> edit words</span><span><kbd>,</kbd><kbd>.</kbd> this line of the words earlier, later</span><span><kbd>+</kbd><kbd>−</kbd> zoom</span><span><kbd>⌘ Z</kbd> undo</span><span><kbd>Shift</kbd> while dragging: ignore the beat</span><span id="fbkey" hidden><kbd>F</kbd> feedback</span></p>
+    <p id="keyhint" class="soft"><span><kbd>Space</kbd> play, pause</span><span><kbd>←</kbd><kbd>→</kbd> a bar</span><span><kbd>Shift</kbd> with them: a beat</span><span><kbd>↑</kbd><kbd>↓</kbd> section</span><span><kbd>L</kbd> loop on, off</span><span><kbd>S</kbd> split here</span><span><kbd>E</kbd> edit sections</span><span><kbd>W</kbd> edit words</span><span><kbd>,</kbd><kbd>.</kbd> this line of the words earlier, later</span><span><kbd>[</kbd><kbd>]</kbd> slower, faster</span><span><kbd>+</kbd><kbd>−</kbd> zoom</span><span><kbd>⌘ Z</kbd> undo</span><span><kbd>Shift</kbd> while dragging: ignore the beat</span><span id="fbkey" hidden><kbd>F</kbd> feedback</span></p>
   </section>
 
   <section id="tab-parts" class="grow pane" hidden>
@@ -103,7 +103,7 @@
   <div class="card" role="dialog" aria-label="Speed and key">
     <div class="head small"><h2>Speed</h2><button id="done" class="link">Done</button></div>
     <div class="head"><output id="speedBig" class="num"></output><label class="soft"><input id="bpm" type="number" inputmode="numeric" aria-label="Beats per minute"> bpm</label></div>
-    <input id="speed" type="range" min="40" max="150" aria-label="Speed">
+    <input id="speed" type="range" min="40" max="200" aria-label="Speed">
     <div id="quick" class="four"></div>
     <label class="line">5% faster each time round, up to 100%<input id="climb" type="checkbox"></label>
     <div class="head small rule"><h2>Key</h2><span id="keyNote" class="soft"></span></div>
@@ -185,7 +185,7 @@
   <div class="edrow"><b id="edwhich"></b><div id="ednames"></div><label id="edallbox"><input id="edall" type="checkbox"><span id="edallname"></span></label></div>
   <div class="edrow"><button id="edplay" class="btn go"></button><span id="edtime" class="num soft"></span><button id="eddivide" class="btn" aria-label="Divide here">Divide</button><button id="edjoinb" class="btn" aria-label="Join to the previous one">Join previous</button><button id="edundo" class="btn">Undo</button><button id="edsnap" class="btn" aria-label="Snap to beats" title="Snap to beats">Snap</button><span class="edgap"></span><button id="edout" class="btn" aria-label="Zoom out">−</button><button id="edfit" class="btn" aria-label="Fit the whole song" title="The whole song">Fit</button><button id="edin" class="btn" aria-label="Zoom in">+</button></div>
   <div class="edrow edfoot"><span id="edwhy"></span><button id="edright" class="btn">It’s right</button><span id="edsay" class="soft" role="status"></span><span class="edgap"></span><button id="edback" class="link quiet out" title="Asks you first">Discard my changes<span class="long">: back to the Mini’s guess</span></button></div>
-  <p class="soft edhint"><span>Drag a join to move it</span><span>Click a join, up in the names, to make two into one</span><span>Click the waveform to go there</span><span>Click a name to pick it, double-click to type your own: the music carries on</span><span><kbd>S</kbd> divide</span><span><kbd>1</kbd>–<kbd>8</kbd> name</span><span><kbd>Return</kbd> your own name</span><span><kbd>Delete</kbd> join to the one before</span><span><kbd>Space</kbd> play, pause</span><span><kbd>↑</kbd><kbd>↓</kbd> section</span><span><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom</span><span><kbd>⌘ Z</kbd> undo</span><span><kbd>Shift</kbd> while dragging: ignore the beat</span><span><kbd>⌥</kbd><kbd>←</kbd><kbd>→</kbd> move its start a hair</span></p>
+  <p class="soft edhint"><span>Drag a join to move it</span><span>Click a join, up in the names, to make two into one</span><span>Click the waveform to go there</span><span>Click a name to pick it, double-click to type your own: the music carries on</span><span><kbd>S</kbd> divide</span><span><kbd>1</kbd>–<kbd>8</kbd> name</span><span><kbd>Return</kbd> your own name</span><span><kbd>Delete</kbd> join to the one before</span><span><kbd>Space</kbd> play, pause</span><span><kbd>↑</kbd><kbd>↓</kbd> section</span><span><kbd>[</kbd><kbd>]</kbd> slower, faster</span><span><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom</span><span><kbd>⌘ Z</kbd> undo</span><span><kbd>Shift</kbd> while dragging: ignore the beat</span><span><kbd>⌥</kbd><kbd>←</kbd><kbd>→</kbd> move its start a hair</span></p>
 </div>
 
 <div id="feedback" role="dialog" aria-label="Feedback" tabindex="-1" hidden>
@@ -195,11 +195,11 @@
     <section id="fbmain"><h1 id="fbtitle"></h1><ul id="fbask"></ul>
       <div id="fbwave"><canvas id="fbpic" aria-hidden="true"></canvas><span id="fbnow"></span></div>
       <div class="fbline"><span id="fbtime" class="num"></span><span id="fbstate" class="soft"></span></div>
-      <div class="fbkeys"><button id="fbplay" class="btn"></button><button id="fbagain" class="btn"><kbd>Return</kbd>From the start</button><button id="fbback" class="btn"><kbd>←</kbd>Back 1 s</button><button id="fbon" class="btn"><kbd>→</kbd>On 1 s</button><button id="fbprev" class="btn"><kbd>↑</kbd>Previous loop</button><button id="fbnext" class="btn"><kbd>↓</kbd>Next loop</button><button id="fbflip" class="btn" hidden></button></div>
+      <div class="fbkeys"><button id="fbplay" class="btn"></button><button id="fbagain" class="btn"><kbd>Return</kbd>From the start</button><button id="fbback" class="btn"><kbd>←</kbd>Back 1 s</button><button id="fbon" class="btn"><kbd>→</kbd>On 1 s</button><button id="fbprev" class="btn"><kbd>↑</kbd>Previous loop</button><button id="fbnext" class="btn"><kbd>↓</kbd>Next loop</button><button id="fbslow" class="btn"><kbd>[</kbd>Slower</button><button id="fbspeed" class="btn num" aria-label="Back to normal speed" title="Back to normal speed">100%</button><button id="fbfast" class="btn"><kbd>]</kbd>Faster</button><button id="fbflip" class="btn" hidden></button></div>
       <div class="fbkeys" id="fbparts" role="group" aria-label="Which part"></div><div class="fbkeys" id="fbrest" role="group" aria-label="The rest"></div>
       <div class="fbkeys" id="fbanswers" role="group" aria-label="Your answer"></div>
       <textarea id="fbtext" hidden aria-label="Your note" placeholder="Return saves it, Esc leaves it"></textarea><p id="fbsay" role="status"></p><ul id="fbsaid"></ul>
-      <p class="soft fbhint">Answers go to the Mini by themselves, with the part you’re hearing and the moment in the song. Yellow is where to listen hardest. <kbd>+</kbd><kbd>−</kbd> make a part on its own louder or quieter. <kbd>Esc</kbd> goes back to where you were.</p></section></div>
+      <p class="soft fbhint">Answers go to the Mini by themselves, with the part you’re hearing and the moment in the song. Yellow is where to listen hardest. Double-click the picture, or press <kbd>M</kbd>, to put a mark of your own there, and drag it to move it. <kbd>+</kbd><kbd>−</kbd> make a part on its own louder or quieter. <kbd>Esc</kbd> goes back to where you were.</p></section></div>
 </div>
 
 <div id="wordsheet" class="screen" role="dialog" aria-label="The words" hidden>

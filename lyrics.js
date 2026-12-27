@@ -10,7 +10,7 @@ const lineEnd=i=>{const w=words();for(let k=i+1;k<w.length;k++)if(w[k].a!==null)
 /* Where you are, for lighting lines and words: 'ahead' seconds in front of the sound (behind it, if less than 0), as you hear it, so it feels the same at any speed.
    Set under the three dots, kept on this device, the same for every song. Only the lighting uses it: no line or word time changes. Paused, or while sliding, it's exactly where you are.
    After a jump, lighting late never shows what came before the spot you jumped to. In a loop, what comes after the loop never lights: going round, its start lights instead. */
-let ahead=.1, began=0, lastSung={p:0,at:0}; {const v=parseFloat(localStorage.getItem('words-ahead')); if(Math.abs(v)<=.5) ahead=v}
+let ahead=.2, began=0, lastSung={p:0,at:0}; {const v=parseFloat(localStorage.getItem('words-ahead')); if(Math.abs(v)<=.5) ahead=v}
 function singing(){
   const p=shown(), l=settings.loop, inside=l&&p<l[1], at=performance.now(), still=!playing||hand!==null;
   if(still||Math.abs(p-lastSung.p-(at-lastSung.at)*settings.speed/1e5)>.15) began=p; lastSung={p,at};
@@ -106,7 +106,7 @@ function nudgeLine(d){
 }
 /* When the words light: under the three dots. Earlier is to the left. */
 const drawAhead=()=>{const n=Math.round(ahead*100);$('setahead').value=-n;$('isahead').textContent=n?(Math.abs(n)/100).toFixed(2)+' s '+(n>0?'early':'late'):'On time'};
-$('setahead').home=-10; $('setahead').oninput=()=>{ahead=-$('setahead').value/100;localStorage.setItem('words-ahead',ahead);drawAhead();if(song&&!$('player').hidden)follow1(true)}; drawAhead();
+$('setahead').home=-20; $('setahead').oninput=()=>{ahead=-$('setahead').value/100;localStorage.setItem('words-ahead',ahead);drawAhead();if(song&&!$('player').hidden)follow1(true)}; drawAhead();
 /* The big box: all the words as one text, for pasting in a whole song. It opens at the line being sung. Correcting them in the panel is write.js. */
 let boxHad='';
 $('wordall').onclick=()=>{

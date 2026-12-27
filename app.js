@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='39', $=id=>document.getElementById(id);
+const VERSION='40', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -383,14 +383,14 @@ $('allback').onclick=()=>{plain=false;my.mix={};my.solo=null;my.also=[];mixed()}
 
 /* ---- speed and key ---- */
 const keyName=(k,minor)=>Number.isNaN(k)?'Key':KEYS[((k%12)+12)%12]+(minor?'m':'');
-function setSpeed(n){settings.speed=my.speed=Math.max(40,Math.min(150,Math.round(n)));change();keep();drawSpeed()}
+function setSpeed(n){settings.speed=my.speed=Math.max(40,Math.min(200,Math.round(n)));change();keep();drawSpeed()}
 function setKey(n){settings.semis=my.semis=n;change();keep();drawSpeed()}
 function drawSpeed(){
   const s=settings.speed,k=my.key??song.key,now=Math.round(bpm()*s/100);
   $('speedText').textContent=$('speedBig').textContent=s+'%'; $('bpmText').textContent=now+' bpm'; if(document.activeElement!==$('bpm'))$('bpm').value=now; $('speed').value=s;
   $('keyText').textContent=keyName(k+settings.semis,song.minor); $('semiText').textContent=settings.semis?sign(settings.semis):song.own?'as sung':'original'; $('keyNote').textContent=Number.isNaN(k)?'':'The song is in '+keyName(k,song.minor); $('climb').checked=my.climb; $('songkey').value=k;
   if($('sheet').hidden) return;
-  $('quick').replaceChildren(...[50,70,85,100].map(n=>{const b=el('button',{className:'btn',textContent:n+'%',onclick:()=>setSpeed(n)});press(b,n===s);return b}));
+  $('quick').replaceChildren(...[50,70,85,100,125,150,175,200].map(n=>{const b=el('button',{className:'btn',textContent:n+'%',onclick:()=>setSpeed(n)});press(b,n===s);return b}));
   $('keys').replaceChildren(...[-5,-4,-3,-2,-1,0,1,2,3,4,5,6].map(n=>{const b=el('button',{onclick:()=>setKey(n)},Number.isNaN(k)?sign(n):keyName(k+n),el('small',{textContent:Number.isNaN(k)?n?'':'as sung':n?sign(n):'song'}));press(b,n===settings.semis);return b}));
 }
 document.querySelectorAll('.opens').forEach(b=>b.onclick=()=>{$('sheet').hidden=false;drawSpeed();$('done').focus({preventScroll:true})});
@@ -405,7 +405,21 @@ $('songkey').append(...KEYS.map((k,i)=>el('option',{value:i,textContent:k}))); $
 $('speed').home=100; for(const k in LEVELS)$('set'+k).home=LEVELS[k];
 let tapped={t:0};
 addEventListener('pointerdown',e=>{const s=e.target;if(s.home===undefined)return;const twice=tapped.s===s&&e.timeStamp-tapped.t<400&&Math.hypot(e.clientX-tapped.x,e.clientY-tapped.y)<30;tapped=twice?{t:0}:{s,t:e.timeStamp,x:e.clientX,y:e.clientY};
-  if(twice){const end=()=>{removeEventListener('pointerup',end);removeEventListener('pointercancel',end);setTimeout(()=>{s.value=s.home;s.oninput();s.blur()},60)};addEventListener('pointerup',end);addEventListener('pointercancel',end)}},true);
+  if(twice){const end=()=>{removeEventListener('pointerup',end);removeEventListener('pointercancel',end);setTimeout(()=>{s.value=s.home;if(heldLast.s===s)heldLast.to=s.value;s.oninput();s.blur()},60)};addEventListener('pointerup',end);addEventListener('pointercancel',end)}},true);
+
+/* With a finger, every slider with a home is taken hold of anywhere along it: a sideways drag moves it from where it is, without jumping to the finger. Up or down scrolls the page, as anywhere else.
+   A single tap does nothing, so brushing one while scrolling can't change a level. A mouse, the keys and VoiceOver work the browser's own slider, as before.
+   The browser would still move it by itself if you happen to hit the knob, and after a tap: 'held' stops that. {s, id, x, y, from: its value, to: where it is now, way: '' until it's clear, 'along' or 'no'} */
+let held=null, heldLast={t:0};
+addEventListener('pointerdown',e=>{const s=e.target;if(e.pointerType!=='touch'||!e.isPrimary||s.type!=='range'||s.home===undefined||s.disabled)return;held={s,id:e.pointerId,x:e.clientX,y:e.clientY,from:+s.value,to:s.value,way:''}},true);
+addEventListener('pointermove',e=>{
+  const h=held; if(!h||e.pointerId!==h.id||h.way==='no') return; const dx=e.clientX-h.x, dy=e.clientY-h.y;
+  if(!h.way){if(Math.hypot(dx,dy)<6)return;h.way=Math.abs(dx)>Math.abs(dy)?'along':'no';if(h.way==='no')return;h.x=e.clientX}
+  const s=h.s, lo=+s.min||0, hi=s.max===''?100:+s.max; s.value=Math.max(lo,Math.min(hi,h.from+(e.clientX-h.x)*(hi-lo)/Math.max(60,s.clientWidth-28))); if(s.value===h.to) return; h.to=s.value; s.dispatchEvent(new Event('input',{bubbles:true})); // 28: about the knob's own width, which the ends of the track leave out
+},true);
+const letSlide=e=>{const h=held;if(!h||e.pointerId!==h.id)return;held=null;heldLast={s:h.s,to:h.to,t:performance.now()};if(h.way==='along'){h.s.dispatchEvent(new Event('change',{bubbles:true}));tapped={t:0}}};
+addEventListener('pointerup',letSlide,true); addEventListener('pointercancel',letSlide,true);
+for(const n of ['input','change']) addEventListener(n,e=>{const h=held?.s===e.target?held:heldLast.s===e.target&&performance.now()-heldLast.t<700?heldLast:null;if(!h||!e.isTrusted)return;e.stopImmediatePropagation();if(e.target.value!==h.to)e.target.value=h.to},true);
 
 /* ---- drawing it all ---- */
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(live)return;leaveTake();tab=b.dataset.tab;draw()});
@@ -427,7 +441,7 @@ function loopKey(){
   const l=settings.loop; if(l){lost=list==='sections'&&picked()>=0?null:[...l];$('loopoff').onclick();return}
   if(lost&&pos>=lost[0]-1&&pos<=lost[1]+1){from=null;setLoop(...lost);draw();return} from=null; const i=here(),at=follow(); settings.loop=[secs()[i].a,ends(i)]; change({active:playing,input:pos=hold(at)}); draw(); // stays where it is, unlike the Loop button
 }
-const KEYED={ArrowLeft:e=>walk(-1,e),ArrowRight:e=>walk(1,e),ArrowUp:()=>secKey(-1),ArrowDown:()=>secKey(1),l:loopKey,s:()=>{if(!onView('song'))return;if(list!=='sections'){list='sections';from=null;draw()}follow();splitHere()},'+':()=>zoom(1.4),'=':()=>zoom(1.4),',':()=>nudgeLine(-.1),'.':()=>nudgeLine(.1),'-':()=>zoom(1/1.4),_:()=>zoom(1/1.4)};
+const KEYED={ArrowLeft:e=>walk(-1,e),ArrowRight:e=>walk(1,e),ArrowUp:()=>secKey(-1),ArrowDown:()=>secKey(1),l:loopKey,s:()=>{if(!onView('song'))return;if(list!=='sections'){list='sections';from=null;draw()}follow();splitHere()},'+':()=>zoom(1.4),'=':()=>zoom(1.4),',':()=>nudgeLine(-.1),'.':()=>nudgeLine(.1),'-':()=>zoom(1/1.4),'[':()=>setSpeed(Math.ceil(settings.speed/5-1)*5),']':()=>setSpeed(Math.floor(settings.speed/5+1)*5),_:()=>zoom(1/1.4)};
 const walk=(d,e)=>{jump(hold(follow()+d*60/bpm()*(e.shiftKey?1:4)));my.pos=pos;keep();tick()};
 addEventListener('keydown',e=>{
   if(e.key==='Tab')tabbing=true; if($('player').hidden||e.isComposing)return; const t=e.target, sheet=document.querySelector('#sheet:not([hidden]),.over:not([hidden])'), at=t.closest?.('button,summary,input,select,textarea');

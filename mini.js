@@ -13,7 +13,7 @@ async function lookAtMini(tapped){
     if(reached!==true)log('reached the Mini: '+list.length+' songs'); reached=true; missed=0;
     for(const s of list) if(here.get(s.id)?.size===s.size) had[s.id]=s.stamp; // added by hand earlier
     kept('mini-had',had); far=list.filter(s=>!here.has(s.id)&&had[s.id]); const fresh=list.filter(s=>had[s.id]!==s.stamp); let got=0;
-    for(const s of fresh){if(!onSongs())break;await collect(s,fresh.length>1?` (${got+1} of ${fresh.length})`:'');got++}
+    for(const s of fresh){if(!onSongs())break;if(await bring(s,fresh.length>1?` (${got+1} of ${fresh.length})`:''))got++}
     if(got)await carry(list); // a song that comes back brings your changes with it
     if(got)note(got>1?got+' songs arrived from the Mini.':`“${fresh[0].title}” arrived from the Mini.`);else if(cleared)note(cleared>1?cleared+' old versions cleared away.':'An old version cleared away.');else if(tapped)note('Connected to the Mini. Nothing new.');
   }catch(e){if(reached!==false||tapped)log('the Mini: '+e.message);reached=false;
@@ -26,10 +26,10 @@ async function lookAtMini(tapped){
    what changed here and takes in what changed elsewhere. 'dirty': something here hasn't reached the Mini yet. 'got': the Mini's count when we last looked. */
 let carrying=false, later=0;
 const isOpen=id=>!$('player').hidden&&song?.id===id;
-const inMiddle=()=>live||tapping!==null||hand!==null||!$('wordsheet').hidden||Writing.busy();
+const inMiddle=()=>live||tapping!==null||hand!==null||held||!$('wordsheet').hidden||Writing.busy();
 async function carry(list){
   if(carrying) return; carrying=true; let took=0;
-  if(live){carrying=false;return} try{for(const s of await allSongs()){const f=list.find(x=>x.id===s.id);if(!f||f.mine===undefined)continue;const m=isOpen(s.id)?my:(s.my||{});if(!m.when)dated(m);if(m.dirty||(m.got||0)!==f.mine)took+=await exchange(s.id,m)}}
+  if(live){carrying=false;return} try{for(const s of await allSongs()){const f=list.find(x=>x.id===s.id);if(!f||f.mine===undefined)continue;const m=isOpen(s.id)?my:(s.my||{});if(!m.when)dated(m);if(m.dirty||(m.got||0)!==f.mine)try{took+=await exchange(s.id,m)}catch(e){refusedOne(e,s)}}}
   catch(e){log('carrying changes: '+e.message)}finally{carrying=false} if(took)log('changes taken in for '+took+(took>1?' songs':' song'));
 }
 /* Songs the Mini has put away go from this device too. Anything you changed in one is sent to the Mini first; if that fails, the song stays for now. */
@@ -37,9 +37,11 @@ async function letGoOf(list){
   let n=0; try{const old=await(await ask('/gone',8000)).json(), on=new Set(list.map(s=>s.id));
     const sung=new Set((await allTakes()).map(t=>t.song)); // a song you've recorded over stays, so your takes keep their place
     for(const s of await allSongs()){const o=!s.own&&!sung.has(s.id)&&!on.has(s.id)&&old.find(x=>x.id?x.id===s.id:x.title===s.title); if(!o) continue; const m=s.my||{};if(!m.when)dated(m);
-      if(o.id&&m.dirty) await exchange(s.id,m); await removeSong(s.id); delete had[s.id]; kept('mini-had',had); n++; log('cleared away '+s.title)}}
+      if(o.id&&m.dirty) try{await exchange(s.id,m)}catch(e){refusedOne(e,s);continue} await removeSong(s.id); delete had[s.id]; kept('mini-had',had); n++; log('cleared away '+s.title)}}
   catch(e){log('clearing away: '+e.message)} return n;
 }
+/* The Mini answered, but wouldn't take this song's changes: they stay here, marked, and the other songs still get their turn. Anything else means it can't be reached, so there's no point in asking for the rest. */
+function refusedOne(e,s){if(!/^the Mini said/.test(e.message))throw e;log(`changes to ${s.title} not taken: ${e.message}`)}
 async function exchange(id,m){
   if(isOpen(id)&&inMiddle()) return 0; const sent={...m.when}, body={}; for(const k in sent){const v=carried(m,k);body[k]=[sent[k],v===undefined?null:v]}
   const r=await fetch(mini+'/mine/'+id,{method:'POST',body:JSON.stringify(body),headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),cache:'no-store',credentials:'omit'}); if(!r.ok) throw new Error('the Mini said '+r.status);
@@ -63,8 +65,19 @@ async function collect(s,which=''){
   try{await addFile(await(await ask('/song/'+s.id,600000)).blob())}catch(e){throw new Error(`Couldn’t get “${s.title}”: ${e.name==='QuotaExceededError'?'the phone is out of room':e.message}.`)}
   had[s.id]=s.stamp;kept('mini-had',had);far=far.filter(x=>x.id!==s.id);log('got '+s.title);drawSongs();
 }
-const farRow=s=>el('div',{className:'row far'},el('span',{className:'what'},el('b',{textContent:s.title}),el('span',{className:'soft',textContent:'On the Mini'})),
-  el('button',{className:'out get',textContent:'Get',ariaLabel:'Get '+s.title,onclick:async()=>{if(fetching)return;fetching=true;try{await collect(s);note(`“${s.title}” is on this phone.`)}catch(e){note(e.message)}finally{fetching=false}}}));
+/* A song still on the Mini. Its name brings it and opens it; Get only brings it. Neither waits for whatever else is being fetched. arriving: on their way now. openNext: the one to open when it's here, unless you've opened another since. */
+const arriving=new Set(); let openNext=null;
+async function bring(s,which){
+  if(arriving.has(s.id)) return false; arriving.add(s.id); drawSongs();
+  try{
+    await collect(s,which); if(openNext?.id!==s.id) return true; const mine=openNext.turn===turn; openNext=null; let got=await get('songs',s.id);
+    if(mine&&got&&s.mine)try{const m=got.my||{};if(!m.when)dated(m);await exchange(s.id,m);got=await get('songs',s.id)}catch(e){} // your changes first, so it opens as you left it
+    if(mine&&got&&onSongs()) openSong(got); return true;
+  }finally{arriving.delete(s.id);if(openNext?.id===s.id)openNext=null;drawSongs()}
+}
+const fetchOne=async(s,open)=>{if(open)openNext={id:s.id,turn};try{if(arriving.has(s.id))drawSongs();else if(await bring(s)&&onSongs())note(`“${s.title}” is here.`)}catch(e){note(e.message)}};
+const farRow=s=>{const on=arriving.has(s.id);return el('div',{className:'row far'},el('button',{className:'what',onclick:()=>fetchOne(s,true)},el('b',{textContent:s.title}),el('span',{className:'soft',textContent:!on?'On the Mini':openNext?.id===s.id?'Coming from the Mini, then it opens…':'Coming from the Mini…'})),
+  el('button',{className:'out get',textContent:'Get',ariaLabel:'Get '+s.title,disabled:on,onclick:()=>fetchOne(s,false)}))};
 function showMini(){$('mini').textContent=!mini?'Connect to the Mini':reached===false?(missed>2?'Can’t reach the Mini just now':'Looking for the Mini…'):'Connected to the Mini'}
 $('mini').onclick=()=>{
   const v=prompt(mini?'The Mini’s address. Clear it to disconnect.':'Paste the Mini’s address',mini?mini.replace('https://',''):''); if(v===null) return;
