@@ -43,7 +43,7 @@ const Desk=(()=>{
     if(k)face().forEach((f,i)=>{const [x,w]=bar(i),v=t.eq['g'+k]?.[i]||0,y=Y(v);g.fillStyle=v?'rgba(79,195,161,.45)':'#2a2f37';g.fillRect(x+w*.2,Math.min(y,Y(0)),w*.6,Math.max(2,Math.abs(y-Y(0))));g.fillStyle=moving===i?'#fff':'#4fc3a1';g.beginPath();g.roundRect(x+1,y-4,w-2,8,3);g.fill();if(k===10||[4,7,10,13,17,20,23,26,29].includes(i)){g.fillStyle='#8f96a1';g.fillText(f>=1000?f/1000+'k':Math.round(f),x+w/2,H-5)}});
     else{const all=bands(),b=all[sel],list=Room.stages(t),own=Room.stages({[Room.EASY[sel]||'x']:b.g,eq:{b:{[sel]:t.eq?.b?.[sel]}}}), line=(l,x)=>Y(clamp(Room.lift(l,F(x)),-40,40));
       if(own.length){g.beginPath();g.moveTo(0,Y(0));for(let x=0;x<=W;x+=2)g.lineTo(x,line(own,x));g.lineTo(W,Y(0));g.fillStyle=HUES[sel]+'33';g.fill()}
-      g.beginPath();for(let x=0;x<=W;x+=1.5)g.lineTo(x,line(list,x));g.strokeStyle=toneOf.off.has('eq')?'#8f96a1':'#fff';g.lineWidth=2.2;g.stroke();
+      g.beginPath();for(let x=0;x<=W;x+=1.5)g.lineTo(x,line(list,x));g.strokeStyle=toneAway('eq')?'#8f96a1':'#fff';g.lineWidth=2.2;g.stroke();
       all.forEach((b,i)=>{const [x,y]=dot(b);g.globalAlpha=b.on?1:.35;g.beginPath();g.arc(x,y,i===sel?13:9,0,7);g.fillStyle=HUES[i];g.fill();if(i===sel){g.strokeStyle='#fff';g.lineWidth=2.5;g.stroke()}g.globalAlpha=1})}
     tag();
   }
@@ -102,7 +102,7 @@ const Desk=(()=>{
   }
   const reshape=()=>{clearTimeout(shaping);shaping=setTimeout(()=>{if(at==='verb'){shape=Room.clap(my.mix[HALL]);drawVerb()}},130)};
   function pageVerb(){
-    const c=canvas('How the reverb dies away',true), full=()=>Room.full(my.mix[HALL]), home=Room.SPACES[full().type], k=(name,key,o)=>knob(name,{...o,dim:o.dim||!ownsRoom(),home:()=>home[key]??0,get:()=>full()[key],set:v=>{const h={...full(),[key]:v},type=h.type,own=Object.fromEntries(Object.entries(h).filter(([q,v])=>q!=='type'&&q!=='size'&&v!==(home[q]??0)));if(type==='Chamber'&&!Object.keys(own).length)delete my.mix[HALL];else my.mix[HALL]={size:'Own',type,...own};mixNow();keep();if(key!=='ret')reshape()}});
+    const c=canvas('How the reverb dies away',true), full=()=>Room.full(my.mix[HALL]), home=Room.SPACES[full().type], k=(name,key,o)=>knob(name,{...o,dim:o.dim||!ownsRoom(),home:()=>home[key]??0,get:()=>full()[key],set:v=>{setRoom(key,v);if(key!=='ret')reshape()}});
     const all=ownsRoom(), room=roomSeg(()=>{wetten();pageVerb()}); if(!all){greyed(room);greyed(c)}
     $('tonerows').replaceChildren(room,presets('verb',()=>pageVerb()),c,knobRow(5,
       knob('Send',{min:0,max:100,step:1,home:()=>0,get:()=>toneSet().reverb||0,set:v=>toneTo({reverb:v}),say:pc,color:'#e8c25a'}),k('Decay','decay',{min:.2,max:10,log:true,say:v=>(+v).toFixed(2)+' s'}),k('Pre-delay','pre',{min:0,max:200,step:1,say:ms}),k('Size','big',{min:0,max:100,step:1,say:pc}),k('Early','early',{min:0,max:95,step:1,say:pc,dim:full().type==='Plate'}),
@@ -130,6 +130,8 @@ const Desk=(()=>{
   let looking=0; function look(){looking=0;if(!at||!toneOf||!pic?.isConnected)return;if(at==='eq')drawEq();else if(at==='comp')drawComp();if(at!=='verb')looking=requestAnimationFrame(look)}
   function draw(p){if(at!==p||!playing)past=[];at=p;said=null;drag=null;moving=null;fingers.clear();(p==='eq'?pageEq:p==='comp'?pageComp:pageVerb)();if(!looking&&p!=='verb')looking=requestAnimationFrame(look)}
   function stop(){at=null;pic=null;strip8=null;clearTimeout(shaping);if(ctx)unprobe()}
-  addEventListener('resize',()=>{if(at==='verb')drawVerb()});
-  return {draw,stop,hz};
+  addEventListener('resize',()=>{if(at==='verb'&&pic?.isConnected)drawVerb()});
+  /* Only the picture, for the simple page (pads.js): the same drawing, without anything to take hold of. c: its canvas. */
+  function look1(p,c){if(at!==p||!playing)past=[];at=p;said=null;drag=null;moving=null;knobs=[];pic=c;g=c.getContext('2d');if(p==='verb'){shape=Room.clap(my.mix[HALL]);drawVerb()}else if(!looking)looking=requestAnimationFrame(look)}
+  return {draw,stop,hz,db,only:look1,reshape};
 })();

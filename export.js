@@ -5,7 +5,7 @@
    Two taps, because a phone only opens its Share sheet straight from a tap, and making the file takes a moment. */
 let made=null, making=0;
 let how='set';
-const changed=()=>settings.speed!==100||settings.semis!==0, atNow=()=>[settings.speed!==100?settings.speed+'%':'',settings.semis?(song.own&&my.key==null?'key '+sign(settings.semis):'in '+keyName((my.key??song.key)+settings.semis,song.minor)):''].filter(Boolean).join(', ');
+const changed=()=>settings.speed!==100||settings.semis!==0, atNow=()=>[settings.speed!==100?percent(settings.speed):'',settings.semis?(song.own&&my.key==null?'key '+sign(settings.semis):'in '+keyName((my.key??song.key)+settings.semis,song.minor)):''].filter(Boolean).join(', ');
 /* gives(name): how loud and where each part should be, or null to leave it out */
 /* sung: your own takes that play: [{name, from, data, gain}]. Each silences the song's own part where it plays, exactly as the player does. */
 /* master: {tone, vol}, for My mix. */
@@ -73,8 +73,11 @@ function drawOuts(){
     ...theirs.map(p=>row(partLabel(p),'',()=>prepareOut(partLabel(p),n=>n===p?{vol:1,pan:0}:null,false))),
     ...parts.filter(p=>usedTake(p)).map(p=>row(partLabel(p)+(theirs.includes(p)?' with your take':''),`Take ${usedTake(p).n}`,()=>prepareOut(partLabel(p)+(theirs.includes(p)?' with your take':''),n=>n===p?{vol:1,pan:0}:null,false,true))));
 }
-$('more').onclick=()=>{$('moresheet').hidden=false;$('songname').hidden=!song.own;$('outgo').hidden=true;drawOuts();drawLevel();$('moredone').focus({preventScroll:true})};
+$('more').onclick=()=>{$('moresheet').hidden=false;$('moretitle').textContent=song.title;$('editsecs').hidden=!length;$('songname').hidden=!song.own;$('outgo').hidden=true;drawOuts();drawLevel();$('moredone').focus({preventScroll:true})};
 $('moredone').onclick=$('moreshade').onclick=()=>{$('moresheet').hidden=true;making++;made=null;helper?.terminate();helper=null};
 /* The takes that play now, ready to be added into a file. */
 async function sungNow(whole){const out=[];if(whole&&plain)return out;for(const t of takes.filter(t=>t.used)){const f=await fitTake(t),s=slotOf(t.part);out.push({name:t.part,from:f.from,data:f.data,gain:(s?.gain??1)*(t.vol<=-40?0:10**(t.vol/20))})}return out}
 $('songname').onclick=()=>{const v=prompt('Name this recording',song.title)?.trim().slice(0,60);if(v){song.title=v;$('title').textContent=v;saveSong(song).catch(e=>log('not saved: '+e.message))}};
+
+/* On its side the Song page has no room for these two: its three dots hold the way back and the section editor. */
+$('tosongs').onclick=()=>{$('moredone').onclick();$('back').onclick()}; $('editsecs').onclick=()=>{$('moredone').onclick();$('edopen').onclick()};

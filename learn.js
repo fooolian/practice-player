@@ -41,7 +41,7 @@ const Learn=(()=>{
      The player's own sound plays any track of the set straight away, worked out the same way as made.py does it: each voice as one channel, with the power it has where the song has it, then put in its place.
      Change a place or how low the rest are, and you hear it at once. The files are matched for loudness more exactly, and limited. */
   let power={}, now=null, began=null, sliding=false; // power: {part: [ll, rr, lr]}, its two channels' power and what they share; now: the track being tried; began: where you were, if this started the sound
-  function weigh(ps){power={};if(!group())return;for(const p of ps){const [l,r]=p.channels;let a=0,b=0,c=0;for(let i=0;i<l.length;i+=5){a+=l[i]*l[i];b+=r[i]*r[i];c+=l[i]*r[i]}power[p.name]=[a,b,c]}ears(ps)}
+  function weigh(ps){power={};firstSound(ps);if(!group())return;for(const p of ps){const [l,r]=p.channels;let a=0,b=0,c=0;for(let i=0;i<l.length;i+=5){a+=l[i]*l[i];b+=r[i]*r[i];c+=l[i]*r[i]}power[p.name]=[a,b,c]}ears(ps)}
   /* How loud each part is to the ear, for two things below. Weighted as in ITU-R BS.1770, like loudness() in made.py, but on 160 pieces of 0.4 seconds from all over the song, which is quick enough for a phone.
      over: how many dB each singer is above everybody else together, only counting the pieces they sing in. whole: the full mix, in LUFS. starts: when the first sound comes, in seconds. hums: the same, or earlier if something quiet runs on into it. */
   let over={}, whole=-20, starts=0, hums=0, bits={}; // bits: {part: its power in each of those pieces}
@@ -52,12 +52,16 @@ const Learn=(()=>{
     for(let i=Math.max(0,a-4410);i<z;i++){const n=(u*x[i]+(v?v*y[i]:0))/32768,m=b0*n+p;p=b1*n-a1*m+q;q=b2*n-a2*m;const o=m+r;r=-2*m-c1*o+s;s=m-c2*o;if(i>=a)sum+=o*o} return sum/(z-a);
   }
   function ears(ps){
-    over={}; whole=-20; starts=hums=0; bits={}; const len=ps[0]?.channels[0].length||0, W=Math.min(len,17640), l=singers(), many=Math.max(1,Math.min(160,Math.floor(len/W))), at=[...Array(many).keys()].map(k=>Math.floor((len-W)*k/Math.max(1,many-1))); if(!len)return;
+    over={}; whole=-20; bits={}; const len=ps[0]?.channels[0].length||0, W=Math.min(len,17640), l=singers(), many=Math.max(1,Math.min(160,Math.floor(len/W))), at=[...Array(many).keys()].map(k=>Math.floor((len-W)*k/Math.max(1,many-1))); if(!len)return;
     const e=ps.map(({name,channels:[x,y]})=>{if(!l.includes(name))return at.map(a=>weighted(x,a,a+W,1,0)+weighted(y,a,a+W,1,0)); const [u,v,g]=oneVoice(name); return at.map(a=>g*g*weighted(x,a,a+W,u,v,y))});
     const sum=x=>x.reduce((s,v)=>s+v,0), all=at.map((_,k)=>sum(e.map(x=>x[k]))); ps.forEach((p,i)=>bits[p.name]=e[i]);
     ps.forEach((p,i)=>{if(!l.includes(p.name))return;const on=sung(e[i]);if(on.length)over[p.name]=10*Math.log10(sum(on.map(k=>e[i][k]))/Math.max(1e-12,sum(on.map(k=>all[k]-e[i][k]))))});
     const on=sung(all); if(on.length) whole=-.691+10*Math.log10(sum(on.map(k=>all[k]))/on.length);
-    // the first sound: a sixteenth of a second in a row within 20 dB of the song's usual level. The parts are added up first: what one takes away from another (Room, in a song from learning tracks) isn't heard
+  }
+  /* The first sound: a sixteenth of a second in a row within 20 dB of the song's usual level. The parts are added up first: what one takes away from another (Room, in a song from learning tracks) isn't heard.
+     For every song, not only singers: the count-in for a recording leads to it (firstBeat in record.js). */
+  function firstSound(ps){
+    starts=hums=0; const len=ps[0]?.channels[0].length||0; if(!len)return; const W=Math.min(len,17640), many=Math.max(1,Math.min(160,Math.floor(len/W))), at=[...Array(many).keys()].map(k=>Math.floor((len-W)*k/Math.max(1,many-1))), sum=x=>x.reduce((s,v)=>s+v,0);
     const both=(a,z)=>{let p=0;for(let i=a;i<z;i+=5){let q=0,r=0;for(const {channels:[x,y]} of ps){q+=x[i];r+=y[i]}p+=q*q+r*r}return p/(z-a)}, usual=sum(at.map(a=>both(a,a+W)))/many, step=882, H=Math.min(Math.floor(len/step),6000); let row=0;
     for(let k=0;k<H;k++) if(both(k*step,(k+1)*step)>usual/100){if(++row===3){let j=k-2;starts=j*step/RATE;while(j>0&&both((j-1)*step,j*step)>usual/1000)j--;hums=j*step/RATE;break}}else row=0;
   }
@@ -120,6 +124,9 @@ const Learn=(()=>{
   /* Under the two bars the song stays silent until BREATH seconds before the first sound, then comes up over RISE. That keeps a breath, a consonant, a pickup and humming, but not what's left on some recordings of the note that was given (Kiss). made.py does the same, by the same figures, at the top of every track. */
   const BREATH=.5, RISE=.1, opens=()=>Math.max(0,hums-BREATH);
   function shutGate(t0,at){const g=songGate.gain,c=ctx,t=c.currentTime;if(at<=t0)return;g.cancelScheduledValues(t);g.setValueAtTime(0,t);g.setValueAtTime(0,at);g.linearRampToValueAtTime(1,at+RISE)} // on the sound's clock
+  /* For a recording that begins before the first sound (record.js): the same silence as at the top of a learning track. early: an earlier moment to open, for a take of your own that comes in before the song does. */
+  function hold(a,ts,speed,early=Infinity){const at=Math.min(opens(),early);if(group()&&a<at)shutGate(ctx.currentTime,ts+(at-a)/speed)}
+  function letIn(){if(!songGate||!ctx)return;const g=songGate.gain,t=ctx.currentTime,v=g.value;g.cancelScheduledValues(t);g.setValueAtTime(v,t);g.linearRampToValueAtTime(1,t+.02)}
   let ringing=null; // the intro that's sounding: {nodes, g}
   function hushTop(){const r=ringing;if(!r)return;ringing=null;const t=r.c.currentTime;try{const v=r.g.gain.value;r.g.gain.cancelScheduledValues(t);r.g.gain.setValueAtTime(v,t);r.g.gain.linearRampToValueAtTime(0,t+.05);for(const n of r.nodes)n.stop(t+.06);const s=r.gate.gain,w=s.value;s.cancelScheduledValues(t);s.setValueAtTime(w,t);s.linearRampToValueAtTime(1,t+.02)}catch(e){}}
   const kLoud=f=>{const w=2*Math.PI*f/RATE,size=(b0,b1,b2,a1,a2)=>Math.hypot(b0+b1*Math.cos(w)+b2*Math.cos(2*w),b1*Math.sin(w)+b2*Math.sin(2*w))/Math.hypot(1+a1*Math.cos(w)+a2*Math.cos(2*w),a1*Math.sin(w)+a2*Math.sin(2*w));return size(...SHELF)*size(...CUT)};
@@ -189,5 +196,5 @@ const Learn=(()=>{
       if(r.ok){log(`asked for ${count()} learning tracks`);says='';job={state:'waiting'};looks=0;clearTimeout(wait);wait=setTimeout(look,700)} else says=r.status===404?'The Mini doesn’t have this song any more.':r.status===429?'The Mini has ten sets waiting already.':r.status===507?'The Mini is short of space.':'The Mini didn’t understand that. Open the song again and try once more.'}
     catch(e){log('learning tracks: '+e.message);says='Can’t reach the Mini. Is Tailscale on?'} sending=false; status();
   };
-  return {open,group,weigh,places,usual,turned,under,restAt,intro,get opens(){return opens()},get whole(){return whole},row:make=>group()?[make('Learning tracks','A full mix, and one for each part',open)]:[]};
+  return {open,group,weigh,places,usual,turned,under,restAt,intro,hold,letIn,get starts(){return starts},get hums(){return hums},get opens(){return opens()},get whole(){return whole},row:make=>group()?[make('Learning tracks','A full mix, and one for each part',open)]:[]};
 })();

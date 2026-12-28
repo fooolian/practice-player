@@ -35,7 +35,7 @@ const Ring=(()=>{
     const t=performance.now(); if(c.state==='running') await soon(c.suspend(),500); await soon(c.resume(),2500); lastUse=Date.now(); if(c.state==='running')awake=c; log(`note circle: sound woken in ${Math.round(performance.now()-t)} ms`); // the same cure as in play()
   }
   const give=(notes,secs,soft)=>wake().then(()=>{if(open()){sing(typeof notes==='function'?notes():notes,secs,soft);draw()}});
-  const open=()=>!$('notesheet').hidden;
+  const open=()=>!$('notesheet').hidden||!$('keyring').hidden; // in Key's panel too (tempo.js)
   setInterval(()=>{if(open()&&ctx&&awake===ctx&&!document.hidden)lastUse=Date.now()},5000); // or the player puts the sound to sleep after a minute: a held note would stop, and the next one come late
   /* ---- the picture ---- */
   function draw(){

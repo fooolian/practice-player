@@ -101,7 +101,7 @@ async function play(){
   if(!await soon(c.resume(),2500)&&c.state!=='running'){log('would not start: '+c.state);return false}
   if(pos>=length-.05) pos=0; if(settings.loop&&(pos<settings.loop[0]||pos>=settings.loop[1])) pos=settings.loop[0];
   await change({active:true,input:pos}); playing=true; ran={wall:Date.now(),ctx:c.currentTime}; seen={t:-1,at:Date.now()};
-  log(`play at ${pos.toFixed(1)}s, ${settings.speed}%, pitch ${settings.semis}${settings.loop?', looping':''}, ${lanes.length+slots.filter(s=>s.part).length} parts${extras()}`); return true;
+  log(`play at ${pos.toFixed(1)}s, ${percent(settings.speed)}, pitch ${settings.semis}${settings.loop?', looping':''}, ${lanes.length+slots.filter(s=>s.part).length} parts${extras()}`); return true;
 }
 async function pause(){follow();checkRun();playing=false;ran=null;lastUse=Date.now();await change({active:false});log('paused at '+pos.toFixed(1)+'s')}
 async function jump(p){pos=Math.max(0,Math.min(length-.05,p));await change({active:playing,input:pos})}

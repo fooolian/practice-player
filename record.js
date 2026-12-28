@@ -139,14 +139,21 @@ function beatList(){
   if(!song.beats?.length){const q=60/bpm(),out=[];for(let t=0;t<length;t+=q)out.push(t);return out}
   const r=bpm()/song.bpm,b=song.beats; if(r>1.5)return b.flatMap((t,i)=>i<b.length-1?[t,(t+b[i+1])/2]:[t]); return r<.75?b.filter((_,i)=>i%2===0):b;
 }
-/* When the clicks fall and when the song starts, on the engine's clock. The count-in leads up to the first beat of what you're recording. */
+/* The beat the count-in leads to: the first one of what you're recording that has music on it. {j: which beat, first: when, gap: from one to the next, from: when the music starts}
+   Beats the Mini only found later on are counted back from there (j below 0), but never to before the first sound: in Kiss that led to a beat too early (27 Dec 2026). */
+function firstBeat(a,b){
+  const B=beatList(), usual=60/bpm(), from=Learn.starts>a&&Learn.starts<(b??length)?Learn.starts:a; let j=B.findIndex(t=>t>=a-.06),gap=usual,first=a; if(j<0)return {j:0,first,gap,from};
+  while(j<B.length-1&&B[j]<from-usual/4&&from>a)j++; first=B[j];
+  const d=[];for(let i=j;i<j+8&&i<B.length-1;i++)d.push(B[i+1]-B[i]); if(d.length)gap=d.sort((x,y)=>x-y)[d.length>>1];
+  while(first-gap>=(from>a?Math.max(a-.06,from-gap/4):a-.06)){first-=gap;j--} return {j,first,gap,from};
+}
+/* When the clicks fall and when the song starts, on the engine's clock. music: when its first sound comes, which may be a moment later. */
 function planClicks(a,b,speed,t0,open){
   if(pipe.when!=='off'&&(click.when==='off'||!click.bars)) t0+=1.5; // no count-in to give the note in, so make a moment for it
-  const B=open?null:beatList(), nb=beatsIn(), n=click.when==='off'?0:click.bars*nb; let j=0,gap=60/bpm(),first=0;
-  if(B){j=B.findIndex(t=>t>=a-.06);if(j<0){j=0;first=a}else{first=B[j];const d=[];for(let i=j;i<j+8&&i<B.length-1;i++)d.push(B[i+1]-B[i]);if(d.length)gap=d.sort((x,y)=>x-y)[d.length>>1]}while(first-a>=gap-.06){first-=gap;j--}}
+  const B=open?null:beatList(), nb=beatsIn(), n=click.when==='off'?0:click.bars*nb, {j,first,gap,from}=B?firstBeat(a,b):{j:0,first:0,gap:60/bpm(),from:a};
   const g=gap/speed, phase=(first-a)/speed, beat=t0+Math.max(n*g,phase), ts=beat-phase, one=my.one??j, loud=i=>click.accent&&((i-one)%nb+nb)%nb===0, list=[];
   for(let i=0;i<n;i++) list.push({t:beat-(n-i)*g,loud:my.one==null?click.accent&&i%nb===0:loud(j-n+i),count:i%nb+1});
-  return {ts,count:list,through:click.when!=='all'?()=>null:open?i=>({t:ts+i*gap,loud:loud(i)}):i=>{const k=Math.max(0,B.findIndex(t=>t>=a-.06))+i;return B[k]<b?{t:ts+(B[k]-a)/speed,loud:loud(k)}:null}};
+  return {ts,music:ts+(from-a)/speed,count:list,through:click.when!=='all'?()=>null:open?i=>({t:ts+i*gap,loud:loud(i)}):i=>{const k=Math.max(0,j)+i;return B[k]<b?{t:ts+(B[k]-a)/speed,loud:loud(k)}:null}};
 }
 const SOUNDS={Wood:(t,l)=>(Math.sin(t*2*Math.PI*(l?1250:900))+.5*Math.sin(t*2*Math.PI*(l?2700:1950)))*Math.exp(-t*140)*.7,Beep:(t,l)=>Math.sin(t*2*Math.PI*(l?1500:1000))*Math.min(1,t*500)*Math.min(1,Math.max(0,.06-t)*200),'Hi-hat':(t,l,s)=>{const x=Math.random()*2-1,y=x-s.x;s.x=x;return y*Math.exp(-t*(l?45:90))*.6}};
 let ticking=[];
@@ -230,11 +237,11 @@ const partNow=()=>recPart&&(recPart===NEW||parts.includes(recPart))?recPart:recP
 
 /* ---- recording one ---- */
 const FULL='The phone wouldn’t save this take: it may be out of room. It’s gone when you close the song, so save it now with the three dots.';
-async function record(part=partNow()){
+async function record(part=partNow(),mix1=false){ // mix1: from the mixer, which stays on the screen (pads.js)
   if(live||busy||!song) return;
   let name=part; if(part===NEW&&recName&&!parts.includes(recName)) name=recName; else if(part===NEW){let i=1;const base=song.own?'Part ':'My part ';name=song.own?'Part 1':'My part';while(parts.includes(name))name=base+(++i)}
   hushNote(); leaveTake(); const L=live={part:name,state:'mic',was:usedTake(name)}, r=rangeNow(), before=settings.loop, at=pos, open=!length;
-  Object.assign(L,{range:r||{a:0,b:null,what:'All of it'},open}); rview='live'; tab='record'; say(''); stayAwake(true); draw();
+  Object.assign(L,{range:r||{a:0,b:null,what:'All of it'},open,mix:mix1}); rview='live'; tab=mix1?'parts':'record'; say(''); stayAwake(true); draw();
   let kept=null, trouble='';
   try{
     if(!node||!ctx||ctx.state==='closed'||!slotOf(name)&&!slots.some(s=>!s.part)) await openSong(song,at); // makes room for one more, or wakes everything up
@@ -244,11 +251,11 @@ async function record(part=partNow()){
     if(!L.stop) await micOpen();
     do{L.stop=L.stop==='again'?null:L.stop; if(L.stop)break; kept=await onePass(L)}while(L.stop==='again');
   }catch(e){trouble=e.message;log('recording: '+e.message)}
-  hushClick(); if(playing) await pause().catch(()=>{}); await micClose(); stayAwake(false);
+  hushClick(); if(playing) await pause().catch(()=>{}); Learn.letIn(); await micClose(); stayAwake(false);
   const t=kept; settings.loop=before;
   if(!t){live=null;rview='ready';pos=at;await change({active:false,input:at});mixNow();say(trouble?`That didn’t work: ${trouble}.`:'');draw();return}
   // keep it, and play it straight back
-  const m=mix(t.part); m.off=false; if(m.vol<=-40)m.vol=0; if(my.solo&&!heard(t.part)) my.also=[...(my.also||[]),t.part]; recPart=theirs.includes(t.part)?t.part:NEW; recName=null; keep(); // next time, a part of your own is followed by another, never quietly replaced
+  const m=mix(t.part); m.off=false; if(m.vol<=-40)m.vol=0; if(my.solo&&!heard(t.part)) my.also=[...(my.also||[]),t.part]; recPart=theirs.includes(t.part)?t.part:NEW; recName=null; Pads.took(t.part); keep(); // next time, a part of your own is followed by another, never quietly replaced
 
   review={take:t,hear:'mine',before,was:L.was}; settings.loop=null; live=null; rview='done'; say(''); draw();
   try{if(slotOf(t.part)){const s=slotOf(t.part);node.slot(s.ch,0,null);s.part=null} if(t.speed!==100||t.semis)say('Fitting your take to the song…'); await placeTake(t); if(t.speed!==100||t.semis)say('')}catch(e){log('playing it back: '+e.message);say(`It’s kept, but it wouldn’t play back: ${e.message}.`)}
@@ -256,21 +263,23 @@ async function record(part=partNow()){
   if(t.raw) say(FULL); // again: playing clears messages
   draw();
 }
+/* When the first of your other takes comes in, less a breath: the song's silence before its first sound mustn't cover it. */
+const earliest=n=>Math.min(Infinity,...slots.filter(s=>s.part&&s.part!==n).map(s=>{const top=s.env.reduce((m,v)=>Math.max(m,v),0);return s.from/RATE+s.env.findIndex(v=>v>=top/8)/FINE-.5}));
 async function onePass(L){
   const {a,b,what}=L.range, speed=L.open?1:settings.speed/100, plan=planClicks(a,b,speed,ctx.currentTime+.45,L.open), ts=plan.ts;
   const t={id:Date.now(),song:song.id,part:L.part,n:Math.max(0,...takesOf(L.part).map(t=>t.n))+1,what,a,b:L.open?null:b,speed:L.open?100:settings.speed,semis:L.open?0:settings.semis,late:lateMs(),measured:late.ms!=null,nudge:0,vol:0,used:false,state:'recording'};
   mixNow(); const c=cap=catcher(t,Math.round((ts-LEAD)*RATE)), lag=t.late/1000; Object.assign(L,{state:'count',ts,speed,bars:c.bars,count:0,top:0});
-  if(!L.open) await playAt(a,ts); for(const x of plan.count) tickAt(x.t,x.loud); if(pipe.when!=='off') noteOn(notesNow(),plan.count[0]?.t??ts-1.4,pipe.when==='count'?ts-.03:0);
+  if(!L.open){Learn.hold(a,ts,speed,earliest(L.part)); await playAt(a,ts)} for(const x of plan.count) tickAt(x.t,x.loud); if(pipe.when!=='off') noteOn(notesNow(),plan.count[0]?.t??plan.music-1.4,pipe.when==='count'?plan.music-.03:0);
   const w0=performance.now(), c0=ctx.currentTime, end=L.open?Infinity:ts+(b-a)/speed; let next=0, was=c0, still=0, stopAt=null; draw();
   for(;;){
     const now=ctx.currentTime; if(now===was){if(++still>60){log('the sound stopped while recording');L.stop??='stop';stopAt??=now;break}}else{still=0;was=now}
     for(let x;(x=plan.through(next))&&x.t<now+1;next++) if(x.t>now) tickAt(x.t,x.loud);
-    if(L.state==='count'){L.count=plan.count.findLast(x=>x.t<=now)?.count||0;if(now>=ts){L.state='rec';draw()}else if(L.stop==='stop')L.stop='cancel'}
+    if(L.state==='count'){L.count=plan.count.findLast(x=>x.t<=now)?.count||0;if(now>=plan.music){L.state='rec';draw()}else if(L.stop==='stop')L.stop='cancel'}
     if(L.stop==='cancel'||L.stop==='again') break;
     if(L.stop==='stop'){stopAt??=Math.min(end,now);if(document.hidden)break}
     L.top=Math.max(L.top,mic?.peak||0); if(now>=(stopAt??end)+lag+.15) break; await nap(40);
   }
-  hushClick(); if(playing) await pause(); const secs=((stopAt??end)-ts)*speed;
+  hushClick(); if(playing) await pause(); Learn.letIn(); const secs=((stopAt??end)-ts)*speed;
   if(L.stop==='cancel'||L.stop==='again'||secs<.4){cap=null; await c.end(); await deleteTake(t.id).catch(()=>{}); if(L.stop!=='again')L.stop='cancel'; log('recording '+(L.stop==='again'?'started again':'cancelled')); return null}
   L.state='saving'; draw(); const {raw,failed}=await c.end(), behind=(performance.now()-w0)/1000-(ctx.currentTime-c0);
   const h=await c.heardLate().catch(e=>{log('finding the leak: '+e.message);return null}); if(h?.ms!=null){t.late=h.ms;t.measured=t.heard=true}
@@ -280,7 +289,7 @@ async function onePass(L){
   catch(e){ // one more try, all in one go
     try{await putTakes((ts,ps)=>{for(let k=0;k*PIECE<raw.length;k++)ps.put(raw.slice(k*PIECE,(k+1)*PIECE),[t.id,k]);ts.put(plainTake(t))})}catch(e2){t.raw=raw;log('take not kept: '+e2.message)}}
   takes.push(t); nameParts(); if(L.open) setLength(t.b); copySoon();
-  log(`take: ${theirs.includes(t.part)?t.part:'own part'} ${t.n}, ${secs.toFixed(1)}s at ${t.speed}%${t.semis?', key '+t.semis:''}, loudest ${(20*Math.log10(L.top||1e-6)).toFixed(0)} dB, missing ${Math.round(c.missing/RATE*1000)} ms, engine behind ${behind.toFixed(2)}s, late ${t.late} ms${t.measured?'':' (assumed)'}, output delay ${Math.round((ctx.outputLatency||0)*1000)} ms`);
+  log(`take: ${theirs.includes(t.part)?t.part:'own part'} ${t.n}, ${secs.toFixed(1)}s at ${percent(t.speed)}${t.semis?', key '+t.semis:''}, loudest ${(20*Math.log10(L.top||1e-6)).toFixed(0)} dB, missing ${Math.round(c.missing/RATE*1000)} ms, engine behind ${behind.toFixed(2)}s, late ${t.late} ms${t.measured?'':' (assumed)'}, output delay ${Math.round((ctx.outputLatency||0)*1000)} ms`);
   return t;
 }
 const songNow=()=>live?.ts?live.range.a+(ctx.currentTime-live.ts)*live.speed:null;
@@ -342,7 +351,7 @@ const fmt=r=>mmss(r.a)+' to '+mmss(r.b);
 const clickWords=()=>(click.when==='off'?'Off':(click.when==='count'?'Count-in only':'All the way through')+`, ${Math.round(bpm()*(length?settings.speed/100:1))} bpm, ${beatsIn()} in a bar`);
 const cols=(...x)=>el('div',{className:'recpane cols'},...x); // two columns on a phone on its side
 function drawRecord(){
-  if(tab!=='record'||!song){$('recfoot').hidden=true;$('tabs').hidden=false;$('back').disabled=false;return}
+  if(tab!=='record'||!song){$('recfoot').hidden=true;$('padcount').hidden||=!live?.mix;$('tabs').hidden=$('back').disabled=$('more').disabled=!!live;return}
   for(const [id,v] of [['recready','ready'],['reclive','live'],['recdone','done'],['recmeasure','measure']]) $(id).hidden=rview!==v;
   $('tabs').hidden=!!live; $('recfoot').hidden=false; $('back').disabled=!!live; $('more').disabled=!!live; const foot=(...x)=>$('recfoot').replaceChildren(...x), first=!length;
   if(rview==='ready'){
@@ -359,7 +368,8 @@ function drawRecord(){
       el('div',{className:'line'},el('span',{},'Note to sing from',el('small',{textContent:noteWords()})),el('span',{className:'pair'},noteButton('all',{ariaLabel:'Hear '+noteNames(),onclick:()=>giveNotes(notesNow())},'♪ '+(notesNow().length>(spread()?2:3)?notesNow().length+' notes':noteNames())),el('button',{className:'btn',textContent:'Set',ariaLabel:'Set the note',onclick:openNote}))),
       el('div',{className:'line'},el('span',{},'Headphones',el('small',{textContent:late.ms==null?'Not measured yet. Once per pair of headphones, for all songs':'Measured. Once per pair is enough, for all songs'})),el('button',{className:'btn',textContent:late.ms==null?'Measure':'Again',ariaLabel:'Measure the headphones',onclick:()=>{measured=null;rview='measure';if(playing)go(false);draw()}}))));
     $('recready').scrollTop=kept;
-    foot(el('button',{id:'rec',className:'recbtn',ariaLabel:'Record',disabled:busy,onclick:()=>record()},el('i')),el('span',{className:'soft',textContent:busy?'Opening…':n?`${n} clicks${pipe.when==='off'?'':' and your note'}, then you’re on`:pipe.when==='off'?'Starts straight away':'Your note, then you’re on'}));
+    const red=el('button',{id:'rec',className:'recbtn',ariaLabel:'Record',disabled:busy,onclick:()=>{if(!Jog.recent())record()}},el('i')); $('deck').querySelector('#rec')?.remove(); const row=document.documentElement.classList.contains('phone'); if(row){$('deck').append(red);$('deck').hidden=false} // in the playing row on a phone; its place there is in style.css
+    foot(...(row?[]:[red]),el('span',{className:'soft',textContent:busy?'Opening…':n?`${n} clicks${pipe.when==='off'?'':' and your note'}, then you’re on`:pipe.when==='off'?'Starts straight away':'Your note, then you’re on'}));
   }else if(rview==='live'){
     const L=live; if(!L) return; const st=L.state; $('livewhat').replaceChildren(reddot(),{mic:'Turning the microphone on…',count:'Get ready',rec:'Recording '+(theirs.includes(L.part)?partLabel(L.part).toLowerCase():L.part),saving:'Keeping it…'}[st]); $('liveabove').textContent=L.open?'You':'The song above, you below';
     $('livecount').hidden=st==='rec'||st==='saving'; $('livewords').hidden=!$('livecount').hidden; $('livewords').replaceChildren(); L.line=-2;
@@ -381,7 +391,7 @@ function drawRecord(){
   }else{rview='ready';drawRecord()}
 }
 /* The same stretch again, whatever has been chosen since. */
-function sameAgain(t){const p=t.part;leaveTake();pos=t.a;const r=ranges().find(x=>Math.abs(x.a-t.a)<.05&&x.what===t.what);if(r)recRange=r.key;record(p)}
+function sameAgain(t,mix1){const p=t.part;leaveTake();pos=t.a;const r=ranges().find(x=>Math.abs(x.a-t.a)<.05&&x.what===t.what);if(r)recRange=r.key;record(p,mix1)}
 let volSave=0;
 /* The pictures: the song's own loudness, and yours. */
 function bars(g,w,mid,high,colour,to,value){g.fillStyle=colour;const n=Math.floor(w/4);for(let i=0;i<n;i++){if(i/n>=to)break;const h=Math.max(1,value(i/n,(i+1)/n)*high);g.fillRect(i*4,mid-h,2,h*2)}}
@@ -392,7 +402,7 @@ function pictures(){
   if(rview==='done'&&review&&$('donewave')){const b=board('donewave'),t=review.take,s=slotOf(t.part),d=t.b-t.a;if(!b)return;const {g,w}=b;if(theirs.length)bars(g,w,30,22,'#8d95a1',1,(p,q)=>most(fine,(t.a+p*d)*FINE,(t.a+q*d)*FINE));if(s?.take===t)bars(g,w,86,30,hue(t.part),1,(p,q)=>most(s.env,p*s.env.length,q*s.env.length));g.fillStyle='#fff';g.fillRect(Math.max(0,Math.min(w-2,(pos-t.a)/d*w)),0,2,120)}
 }
 function drawLive(){
-  const L=live; if(!L||rview!=='live'||L.state==='measure') return; const now=L.ts?Math.max(0,ctx.currentTime-L.ts)*L.speed:0, {a,b}=L.range, d=L.open?Math.max(20,now*1.15):b-a, p=Math.min(1,now/d);
+  const L=live; if(!L||rview!=='live'||L.state==='measure') return; if(L.mix){Pads.live();return} const now=L.ts?Math.max(0,ctx.currentTime-L.ts)*L.speed:0, {a,b}=L.range, d=L.open?Math.max(20,now*1.15):b-a, p=Math.min(1,now/d);
   $('livetime').textContent=L.state==='mic'?'':mmss(now)+(L.open?'':' of '+mmss(d)); $('livecount').textContent=L.state==='count'?L.count||'':'';
   $('livelevel').textContent=L.state!=='rec'||now<2?'':L.top>.95?'Too loud: move back a little':L.top<.008?'Very quiet: is the microphone covered?':'Level: good';
   const c=board('livewave'); if(c){const {g,w}=c,q=L.bars||[],top=Math.max(.05,...q.filter(x=>x)); if(!L.open)bars(g,w,30,22,'#8d95a1',1,(x,y)=>most(fine,(a+x*d)*FINE,(a+y*d)*FINE)); const at=x=>(LEAD+lateMs()/1000+x*d/L.speed)*20; if(L.state!=='count')bars(g,w,86,30,'#e8705c',p,(x,y)=>most(q,at(x),at(y))/top); g.fillStyle='#fff';g.fillRect(Math.min(w-2,p*w),0,2,120)}
@@ -422,7 +432,7 @@ function openTakesOf(n){sheetOf=n;$('takesheet').hidden=false;drawTakes();$('tak
 function drawTakes(){
   const n=sheetOf; if(!n||$('takesheet').hidden) return; const own=!theirs.includes(n), now=usedTake(n), close=()=>{$('takesheet').hidden=true;sheetOf=null}; if(!parts.includes(n)){close();return} $('taketitle').textContent=partLabel(n)+': which one plays?';
   const row=(t,label,about)=>{const b=el('button',{onclick:()=>useTake(n,t)},el('b',{textContent:label}),el('span',{className:'soft',textContent:about}));press(b,(now||null)===t);return el('div',{className:'row take'+((now||null)===t?' on':'')},b,...(t?[el('button',{className:'out',textContent:'Bin',ariaLabel:'Bin '+label,onclick:async()=>{await binTake(t);draw();drawTakes()}})]:[]))};
-  $('takerows').replaceChildren(row(null,own?'None':'The original',own?'Leave this part out':'Always there, never changed'),...takesOf(n).map(t=>row(t,'Take '+t.n,`${t.what}${own||t.what==='Whole song'?'':', original elsewhere'}${t.speed!==100?`, sung at ${t.speed}%`:''} · ${fmt(t)}`)),
+  $('takerows').replaceChildren(row(null,own?'None':'The original',own?'Leave this part out':'Always there, never changed'),...takesOf(n).map(t=>row(t,'Take '+t.n,`${t.what}${own||t.what==='Whole song'?'':', original elsewhere'}${t.speed!==100?`, sung at ${percent(t.speed)}`:''} · ${fmt(t)}`)),
     ...undoRow(drawTakes),
     ...(now?[field('Move the one in use',nudgeRow(now))]:[]), el('button',{className:'btn',onclick:()=>{close();recPart=n;tab='record';draw()}},reddot(),'Record'),
     el('button',{className:'link quiet',textContent:own?'Rename or delete':'Rename',onclick:()=>{close();openPart(n)}}));
@@ -460,7 +470,7 @@ function drawClick(){
     field('Count-in',segs('Count-in',[[0,'None'],[1,'1 bar'],[2,'2 bars']],click.bars,v=>set('bars',v))),
     ...(first?[field('Speed, in beats a minute',row,tap)]:song.own?[el('span',{className:'soft',textContent:`${Math.round(song.bpm)} bpm. The speed is fixed now, so new takes match the ones you have.`})]:[]),
     field('Beats in a bar',segs('Beats in a bar',[2,3,4,5,6].map(n=>[n,String(n)]),beatsIn(),v=>{my.beats=v;delete my.one;keep();drawClick()})),
-    ...(song.own?[]:[el('div',{className:'line'},el('span',{},'Follows the song’s own beats',el('small',{textContent:'Louder click in the wrong place? Move it one beat.'})),el('button',{className:'btn',textContent:'Move it',onclick:()=>{const r=rangeNow(),j=Math.max(0,beatList().findIndex(t=>t>=r.a-.06));my.one=((my.one??j)+1);keep();moved()}}))]),
+    ...(song.own?[]:[el('div',{className:'line'},el('span',{},'Follows the song’s own beats',el('small',{textContent:'Louder click in the wrong place? Move it one beat.'})),el('button',{className:'btn',textContent:'Move it',onclick:()=>{const r=rangeNow();my.one=(my.one??firstBeat(r.a,r.b).j)+1;keep();moved()}}))]),
     el('div',{className:'line'},'Louder on beat 1',flip(click.accent,()=>set('accent',!click.accent),'Louder on beat 1')),
     field('Sound',segs('Click sound',Object.keys(SOUNDS).map(k=>[k,k]),click.sound,v=>{set('sound',v);if(ctx?.state==='running'&&!playing)for(let i=0;i<4;i++)tickAt(ctx.currentTime+.05+i*.5,!i&&click.accent)})),
     field('Volume',fader('Click volume',-40,6,-6,()=>click.vol,v=>{click.vol=v;remember('click',click)}))])); $('clickrows').parentNode.scrollTop=kept;

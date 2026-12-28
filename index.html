@@ -23,7 +23,7 @@
   <div id="list" class="grow"></div>
   <p id="note" class="soft" role="status"></p>
   <div class="two" id="adds"><label class="big go" id="addlabel">Add songs<input id="add" type="file" multiple></label><button id="newrec" class="big plainbig"><i class="reddot"></i>New recording</button></div>
-  <div id="links"><button id="mini" class="link quiet"></button><button id="copies" class="link quiet" hidden></button><button id="report" class="link quiet" aria-label="Copy a report for Claude">Copy report</button></div>
+  <div id="links"><button class="link newer" hidden></button><button id="mini" class="link quiet"></button><button id="copies" class="link quiet" hidden></button><button id="report" class="link quiet" aria-label="Copy a report for Claude">Copy report</button></div>
 </main>
 
 <main id="player" class="screen" hidden>
@@ -38,8 +38,12 @@
   <section id="tab-song" class="grow pane">
     <div class="wave near" id="near" aria-hidden="true"><canvas id="close"></canvas></div>
     <div class="wave whole" id="whole"><canvas id="wave"></canvas><input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position in the song, in seconds"></div>
-    <div class="seg"><button data-list="sections">Sections</button><button data-list="loops">My loops</button></div>
+    <div id="lanes"><canvas id="lanespic" aria-hidden="true"></canvas></div>
+    <div id="lists"><div class="seg"><button data-list="sections">Sections</button><button data-list="loops"><span class="macword">My loops</span><span class="phoneword">Loops</span></button></div>
     <div id="loopset2" class="two"><button id="loopset" class="btn"></button><button id="loopoff" class="btn" aria-label="Clear the loop">Clear</button></div>
+    <button id="loopit" class="btn"></button><button id="zoomin" class="btn" aria-label="Zoom into this section"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L20 20M10.500 7.800v5.400M7.800 10.500h5.400"/></svg></button><button id="stepby" class="btn"></button></div>
+    <div id="zoomed" hidden></div>
+    <div id="ducks" role="group" hidden></div>
     <div id="nudge" class="nudge" hidden>
       <span>Start<button data-n="0,-1" aria-label="Loop start earlier">−</button><button data-n="0,1" aria-label="Loop start later">+</button></span>
       <span>End<button data-n="1,-1" aria-label="Loop end earlier">−</button><button data-n="1,1" aria-label="Loop end later">+</button></span>
@@ -50,7 +54,9 @@
   </section>
 
   <section id="tab-parts" class="grow pane" hidden>
-    <div class="seg"><button data-mode="vol">Volume</button><button data-mode="pan">Pan</button><button data-mode="when">Timeline</button><button data-mode="takes">Takes</button><button data-mode="sound">Sound</button></div>
+    <div id="mixbar"><div id="views" role="group" aria-label="Recording and more"><button id="mixspot"></button><button id="mixnew" aria-label="New part: one of your own, to record">+ New part</button><button id="mixmore" aria-label="Takes and names, the rest, line up, reset, and how the areas behave"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button></div><div id="trail" role="group" aria-label="Where you are"></div><div id="got"></div><div id="mixkept" role="status" hidden></div></div>
+    <button id="duckchip" hidden><b></b><small>Mix buttons on: Song ›</small></button><div id="pads" class="grow" hidden></div><div id="padcount" class="num" role="status" hidden></div><div id="fxpage" class="grow" hidden></div><p id="padsay" role="status" hidden></p>
+    <div class="seg" id="modes"><button data-mode="vol">Volume</button><button data-mode="pan">Pan</button><button data-mode="when">Timeline</button><button data-mode="takes">Takes</button><button data-mode="sound">Sound</button></div>
     <div id="parts" class="grow"></div>
     <div class="behind" id="behind" hidden><span class="soft">The rest</span><div class="seg"><button data-behind="silent">Silent</button><button data-behind="low">Low</button><button data-behind="mid">Mid</button></div></div>
     <button id="mypart" class="btn" aria-label="Add part: one of your own" hidden><i class="reddot"></i>Add part</button>
@@ -88,41 +94,49 @@
   <footer>
     <div id="recfoot" hidden></div>
     <div class="transport" id="deck">
-      <button class="pill opens"><b id="speedText" class="num"></b><span id="bpmText" class="soft num"></span></button>
+      <button id="slower" class="bmp">−</button><button class="pill opens"><b id="speedText" class="num"></b><span id="bpmText" class="soft num"></span></button><button id="faster" class="bmp">+</button>
       <button id="earlier" aria-label="Back a little"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M14 7l-8 8 8 8M24 7l-8 8 8 8"/></svg></button>
-      <button id="play" aria-label="Play"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path id="playshape"/></svg></button>
+      <div id="pad" role="group" aria-label="Playing"><button id="prev"><svg width="22" height="22" viewBox="0 0 30 30" aria-hidden="true"><path d="M19 7l-8 8 8 8"/></svg><small></small></button><button id="play" aria-label="Play"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path id="playshape"/></svg></button><button id="next"><svg width="22" height="22" viewBox="0 0 30 30" aria-hidden="true"><path d="M11 7l8 8-8 8"/></svg><small></small></button></div>
       <button id="again" aria-label="Back to the start of the loop, or of the section"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M7 7v16M23 7l-10 8 10 8z"/></svg></button>
-      <button class="pill opens"><b id="keyText"></b><span id="semiText" class="soft num"></span></button>
+      <button class="pill opens ky"><b id="keyText"></b><span id="semiText" class="soft num"></span></button>
     </div>
-    <div class="seg flat" id="tabs"><button data-tab="song">Song</button><button data-tab="parts">Parts</button><button data-tab="lyrics">Lyrics</button><button data-tab="record">Record</button></div>
+    <div class="seg flat" id="tabs"><button data-tab="song"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>Song</button><button data-tab="parts"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M12 3v18M19 3v18M2.500 15h5M9.500 7h5M16.500 12h5"/></svg>Parts</button><button data-tab="lyrics"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h14"/></svg>Lyrics</button><button data-tab="record"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg>Record</button></div>
   </footer>
 </main>
 
 <div id="sheet" hidden>
   <button id="shade" aria-label="Close speed and key"></button>
   <div class="card" role="dialog" aria-label="Speed and key">
-    <div class="head small"><h2>Speed</h2><button id="done" class="link">Done</button></div>
-    <div class="head"><output id="speedBig" class="num"></output><label class="soft"><input id="bpm" type="number" inputmode="numeric" aria-label="Beats per minute"> bpm</label></div>
-    <input id="speed" type="range" min="40" max="200" aria-label="Speed">
-    <div id="quick" class="four"></div>
-    <label class="line">5% faster each time round, up to 100%<input id="climb" type="checkbox"></label>
-    <div class="head small rule"><h2>Key</h2><span id="keyNote" class="soft"></span></div>
-    <div id="keys" class="six"></div>
+    <div class="head small"><h2 id="sheettitle">Speed</h2><button id="done" class="link">Done</button></div>
+    <div class="head" data-in="tempo"><output id="speedBig" class="num"></output><label class="soft"><input id="bpm" type="number" inputmode="numeric" aria-label="Beats per minute"> bpm</label></div>
+    <div class="pmrow" data-in="tempo"><button id="slower2" class="btn">−</button><input id="speed" type="range" min="40" max="200" aria-label="Speed"><button id="faster2" class="btn">+</button></div>
+    <div id="quick" class="four" data-in="tempo"></div>
+    <div class="steprow" data-in="tempo"><span>− and + change it by</span><div class="seg" id="stepn" role="group" aria-label="How much"><button data-n="1">1</button><button data-n="2">2</button><button data-n="5">5</button><button data-n="10">10</button></div><div class="seg" id="stepu" role="group" aria-label="In bpm or percent"><button data-u="bpm">bpm</button><button data-u="%" aria-label="Percent">%</button></div></div>
+    <label class="line" data-in="tempo"><span id="climbsay"></span><input id="climb" type="checkbox"></label>
+    <div class="head small rule" data-in="both"><h2>Key</h2><span id="keyNote" class="soft"></span></div>
+    <div class="head keyhead" data-in="key"><span><b id="keybig"></b> <span id="keysay" class="soft num"></span></span><button id="keyown" class="btn">Original</button></div>
+    <div class="pmrow" data-in="key"><button id="lower" class="btn" aria-label="A semitone lower">−</button><input id="keyslide" type="range" min="-12" max="12" step="1" aria-label="Key, in semitones"><button id="higher" class="btn" aria-label="A semitone higher">+</button></div>
+    <div id="keys" class="six" data-in="both"></div>
+    <div id="keyring" data-in="key" hidden></div>
     <details><summary>The Mini guessed wrong?</summary>
-      <div class="line">The beat is really<span><button id="half" class="btn">Half</button> <button id="twice" class="btn">Double</button></span></div>
-      <label class="line">The song is really in<select id="songkey"></select></label></details>
+      <div class="line" data-in="tempo">The beat is really<span><button id="half" class="btn">Half</button> <button id="twice" class="btn">Double</button></span></div>
+      <label class="line" data-in="key">The song is really in<select id="songkey"></select></label></details>
   </div>
 </div>
 
 <div id="moresheet" class="over" hidden>
   <button id="moreshade" class="shade" aria-label="Close"></button>
   <div class="card" role="dialog" aria-label="Save, send and settings">
+    <div id="morehome"><button id="tosongs" class="btn">‹ Songs</button><b id="moretitle"></b><button id="editsecs" class="btn">Edit sections</button></div>
     <div class="head small"><h2>Save or send</h2><button id="moredone" class="link">Done</button></div>
+    <button class="btn newer" hidden></button>
     <div id="outhow" class="seg" hidden><button data-how="set"></button><button data-how="own">Original</button></div>
     <p id="outnote" class="soft" role="status"></p>
     <button id="outgo" class="big go" hidden></button>
     <div id="outs"></div>
     <button id="songname" class="link" aria-label="Rename this recording" hidden>Rename</button>
+    <div class="steprow" id="jumprow"><span>The edges beside Play go</span><div class="seg" id="jumpstep" role="group" aria-label="The edges beside Play go"></div></div>
+    <label class="line" id="duckrow">Mix buttons remember their mix<input id="duckkeep" type="checkbox"></label>
     <div class="head small rule"><h2>When you solo a part</h2></div>
     <p class="soft">How loud the rest are on Low and Mid. The same for every song.</p>
     <label class="behind"><span>Low</span><input id="setlow" type="range" min="-30" max="-3" step="1"><output class="read num" id="islow"></output></label>
@@ -136,6 +150,16 @@
 <div id="learnsheet" class="over" hidden>
   <button class="shade" id="learnshade" aria-label="Close"></button>
   <div class="card" role="dialog" aria-label="Learning tracks"><div class="head small"><h2>Learning tracks</h2><button id="learndone" class="link">Done</button></div><div id="learnrows" class="recpane"></div><div id="learntry"><span class="soft">Listen first</span><div id="trytracks" role="group" aria-label="Listen first"></div><div class="trybar"><button id="tryagain" aria-label="Back to the start of the loop, or of the section"><svg width="26" height="26" viewBox="0 0 30 30" aria-hidden="true"><path d="M7 7v16M23 7l-10 8 10 8z"/></svg></button><button id="tryplay" aria-label="Play"><svg width="26" height="26" viewBox="0 0 34 34" aria-hidden="true"><path id="tryshape"/></svg></button><input id="tryseek" type="range" min="0" max="1" step="0.1" aria-label="Position in the song, in seconds"><span id="trytime" class="num soft"></span></div></div><button id="learngo" class="big go"></button><p id="learnsays" class="soft" role="status"></p></div>
+</div>
+
+<div id="mixsheet" class="over" hidden>
+  <button class="shade" id="mixshade" aria-label="Close"></button>
+  <div class="card" role="dialog" aria-label="The mixer"><div class="head small"><h2>The mixer</h2><button id="mixdone" class="link">Done</button></div><div id="mixrows" class="recpane"></div></div>
+</div>
+
+<div id="ducksheet" class="over" hidden>
+  <button class="shade" id="duckshade" aria-label="Close"></button>
+  <div class="card" role="dialog" aria-label="Preset"><div class="head small"><h2 id="ducktitle"></h2><button id="duckdone" class="link">Done</button></div><div id="duckrows" class="recpane"></div></div>
 </div>
 
 <div id="clicksheet" class="over" hidden>
@@ -221,6 +245,11 @@
 <script src="ring.js"></script>
 <script src="shape.js"></script>
 <script src="desk.js"></script>
+<script src="pads.js"></script>
+<script src="page.js"></script>
+<script src="ducks.js"></script>
+<script src="tempo.js"></script>
+<script src="jog.js"></script>
 <script src="songs.js"></script>
 <script src="lyrics.js"></script>
 <script src="write.js"></script>
@@ -230,5 +259,6 @@
 <script src="feedback.js"></script>
 <script src="edit.js"></script>
 <script src="copies.js"></script>
+<script src="newer.js"></script>
 </body>
 </html>
