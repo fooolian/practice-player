@@ -25,10 +25,17 @@ const guideLevel=()=>guide.on?dB(guide.vol):0;
 function masks(){
   lanes.forEach((o,i)=>{const n=parts[i],s=slotOf(n),h=reviewing(n),want=s&&!plain&&!trial&&live?.part!==n&&h!=='orig'&&h!=='both'?[s.from,s.from+s.long]:[0,0]; if(o.mask===want.join())return; o.mask=want.join(); if(node)for(const c of [i*2,i*2+1])node.mask(c,...want)});
 }
+/* A take is turned up or down to match the part it stands in for, but never up by more than MOST_UP dB from what the microphone gave: with hardly any voice in it, that would only be hiss. */
+const MOST_UP=24;
+/* How much that was, in words: more means a quieter voice at the microphone, and more hiss with it. null: not known, or not playing */
+function lift(t){
+  const s=slotOf(t.part); if(s?.take!==t||!Number.isFinite(s.up)) return null; const d=Math.round(s.up), hot=s.fit<1, k=hot?'hot':s.up>MOST_UP-.05?'faint':d>12?'quiet':'good';
+  return {k,short:[sign(d)+' dB',`, ${{hot:'too loud',faint:'too quiet',quiet:'a bit quiet',good:'good'}[k]}`],long:`${d>0?`Turned up ${d} dB`:d<0?`Turned down ${-d} dB`:'Level left as it was'} to match. `+{hot:'It was too loud for the microphone, so it may be distorted: move back a little.',faint:'That’s the most allowed: there’s hardly any voice in it.',quiet:'A bit quiet: closer or louder means less hiss.',good:'A good level.'}[k]};
+}
 async function placeTake(t){
   const s=slotOf(t.part)||slots.find(s=>!s.part); if(!s) return false; const n=node, f=await fitTake(t); if(n!==node||!t.used) return true;
   const i=theirs.indexOf(t.part), was=lives[i], target=was?.comes.length&&was.own>wholeLoud-25?was.own:theirs.length?wholeLoud-6:-16; // as loud as the part it stands in for; a new part sits a little under the whole song
-  Object.assign(s,{part:t.part,take:t,from:f.from,long:f.data.length,env:f.env,live:f.live,gain:Math.min(10**((target-f.loudness)/20),1.4/(.98*master.gain.value))});
+  Object.assign(s,{part:t.part,take:t,from:f.from,long:f.data.length,env:f.env,live:f.live,gain:Math.min(10**((target-f.loudness)/20),1.4/(.98*master.gain.value),10**((MOST_UP-f.up)/20)),fit:f.up}); s.up=f.up+20*Math.log10(s.gain); log(`level: take ${t.n} turned up ${s.up.toFixed(1)} dB`);
   node.slot(s.ch,f.from,f.data,[f.data.buffer]); refresh(); return true;
 }
 let wholeLoud=-16;
@@ -378,6 +385,7 @@ function drawRecord(){
   }else if(rview==='done'&&review){
     const t=review.take, own=!theirs.includes(t.part), old=takes.includes(review.was)&&review.was!==t?review.was:null;
     $('recdone').replaceChildren(cols(el('div',{},el('div',{className:'head'},el('h2',{textContent:`${partLabel(t.part)}, take ${t.n}`}),...(own?[el('button',{className:'link',textContent:'Rename',onclick:async()=>{await renamePart(t.part);draw()}})]:[])),el('span',{className:'soft',textContent:t.raw?'Not saved':!own?'Kept, and playing in place of the original':old?`Kept. It plays instead of take ${old.n}, which is kept too.`:'Kept, and added to the song'}),...(old?[el('button',{className:'link',textContent:`Use take ${old.n}`,onclick:async()=>{if(playing)await go(false);leaveTake();await useTake(old.part,old);draw()}})]:[])),el('canvas',{id:'donewave'}),
+      ...(lift(t)?[el('span',{id:'donelevel',className:'lvl '+lift(t).k,textContent:lift(t).long})]:[]),
       field('Listen to',segs('Listen to',own?[['mine','My take'],['orig','Without it']]:[['mine','My take'],['orig','Original'],['both','Both']],review.hear,k=>{review.hear=k;mixNow();drawRecord()})),
       field('Timing, if it needs it',nudgeRow(t)), field('Your volume (0 dB matches the song)',fader('Your volume',-40,12,0,()=>t.vol,v=>{t.vol=v;mixNow();clearTimeout(volSave);volSave=setTimeout(()=>saveTake(t),300)})),
       toneLine(t.part),
@@ -434,7 +442,7 @@ function drawTakes(){
   const row=(t,label,about)=>{const b=el('button',{onclick:()=>useTake(n,t)},el('b',{textContent:label}),el('span',{className:'soft',textContent:about}));press(b,(now||null)===t);return el('div',{className:'row take'+((now||null)===t?' on':'')},b,...(t?[el('button',{className:'out',textContent:'Bin',ariaLabel:'Bin '+label,onclick:async()=>{await binTake(t);draw();drawTakes()}})]:[]))};
   $('takerows').replaceChildren(row(null,own?'None':'The original',own?'Leave this part out':'Always there, never changed'),...takesOf(n).map(t=>row(t,'Take '+t.n,`${t.what}${own||t.what==='Whole song'?'':', original elsewhere'}${t.speed!==100?`, sung at ${percent(t.speed)}`:''} · ${fmt(t)}`)),
     ...undoRow(drawTakes),
-    ...(now?[field('Move the one in use',nudgeRow(now))]:[]), el('button',{className:'btn',onclick:()=>{close();recPart=n;tab='record';draw()}},reddot(),'Record'),
+    ...(now&&lift(now)?[el('span',{className:'lvl '+lift(now).k,textContent:`Take ${now.n}: `+lift(now).long})]:[]), ...(now?[field('Move the one in use',nudgeRow(now))]:[]), el('button',{className:'btn',onclick:()=>{close();recPart=n;tab='record';draw()}},reddot(),'Record'),
     el('button',{className:'link quiet',textContent:own?'Rename or delete':'Rename',onclick:()=>{close();openPart(n)}}));
 }
 async function renamePart(n){

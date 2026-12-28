@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='42', $=id=>document.getElementById(id);
+const VERSION='43', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -433,7 +433,7 @@ function draw(){
   $('play').setAttribute('aria-label',wanted?'Starting when the song has opened. Tap to cancel':playing?'Pause':'Play'); $('playshape').setAttribute('d',playing||wanted?'M8 5h6v24H8zM20 5h6v24h-6z':'M10 4.500v25L30 17z'); $('play').classList.toggle('soon',busy&&wanted);
   tonePlay(); drawLoops(); drawParts(); Ducks.draw(); drawWords(); drawSpeed(); tick();
 }
-for(const m of [wide,lying])m.addEventListener('change',()=>{if(song&&!$('player').hidden)draw()});
+for(const m of [wide,lying])m.addEventListener('change',()=>{Page.frame();if(song&&!$('player').hidden)draw()});
 addEventListener('resize',()=>{if(song&&!$('player').hidden&&!live){if(tab==='parts')drawParts();pictures();if(onView('lyrics'))follow1(true)}}); // turned on its side, or back
 
 /* ---- keys ----

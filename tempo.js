@@ -13,7 +13,7 @@ const Tempo=(()=>{
   function draw(){
     for(const [id,d] of [['slower',-1],['faster',1],['slower2',-1],['faster2',1]]){$(id).setAttribute('aria-label',(d<0?'Slower by ':'Faster by ')+words());$(id).disabled=d<0?settings.speed<=40:settings.speed>=200}
     $('climbsay').textContent=words()+' faster each time round, up to the original';
-    const k=settings.semis; $('keybig').textContent=$('keyText').textContent; $('keysay').textContent=k?sign(k)+(Math.abs(k)>1?' semitones':' semitone'):song?.own?'as sung':'original'; $('keyslide').value=k; $('keyown').disabled=!k; $('lower').disabled=k<=LOWKEY; $('higher').disabled=k>=TOPKEY;
+    const k=settings.semis; $('keybig').textContent=$('keyText').textContent; $('keysay').textContent=k?sign(k)+(tag.contains('phone')?'':Math.abs(k)>1?' semitones':' semitone'):song?.own?'as sung':'original'; $('keyslide').value=k; $('keyown').disabled=!k; $('lower').disabled=k<=LOWKEY; $('higher').disabled=k>=TOPKEY;
     if($('sheet').hidden) return;
     $('stepn').querySelectorAll('button').forEach(b=>press(b,+b.dataset.n===n)); $('stepu').querySelectorAll('button').forEach(b=>{press(b,(b.dataset.u==='bpm')===inBpm());b.disabled=b.dataset.u==='bpm'&&!(bpm()>0)});
     if(!$('keyring').hidden) Ring.draw();
@@ -21,7 +21,7 @@ const Tempo=(()=>{
   const save=()=>{try{localStorage.setItem('tempo-step',JSON.stringify([n,unit]))}catch(e){} drawSpeed()};
   function open(of){ // of: 'tempo' or 'key'; the Mac's sheet has both
     const one=tag.contains('phone')?of:'both', ring=one==='key'; $('sheet').dataset.of=one; $('sheettitle').textContent=one==='key'?'Key':one==='tempo'?'Tempo':'Speed'; $('keyring').hidden=!ring; $('sheet').hidden=false; $('sheet').querySelector('.card').scrollTop=0;
-    if(ring){$('keyring').append($('noterows'));drawNote()} drawSpeed(); $('done').focus({preventScroll:true});
+    if(one!=='both')$('sheet').querySelector('details').open=ring; if(ring){$('keyring').append($('noterows'));drawNote()} drawSpeed(); $('done').focus({preventScroll:true});
   }
   function shut(){
     $('bpm').blur(); if(!$('keyring').hidden){Ring.stop();hushNote();$('keyring').hidden=true;$('notesheet').querySelector('.card').append($('noterows'))}

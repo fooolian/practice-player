@@ -47,7 +47,7 @@ const Ring=(()=>{
        +(pipe.many&&lit?`<path d="${slice(i,124,112)}" style="fill:#10201b;stroke:none"/>${mine.map(octaveOf).sort().map((o,j,l)=>{const [u,v]=P(118,A(i)+(j-(l.length-1)/2)*.13);return `<text class="oct" x="${u}" y="${+v+4.5}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#e6e8eb">${o}</text>`}).join('')}`:'')
        +(i===root?`<path class="isroot" d="${slice(i,111,106)}" style="fill:#4fc3a1;stroke:none"/>`:'')}).join('');
     const c=pipe.just?Math.round(1200*Math.log2(hertz(now,undefined,all(),finger&&held)/hertz(now,null))):0; parts.name.replaceChildren(KEYS[k],el('small',{},el('i',{textContent:pipe.just&&c?(c>0?'+':'−')+Math.abs(c)+'¢':''}),''+octaveOf(now)));
-    parts.oct.textContent=octaveOf(now); parts.up.disabled=now+12>TOP; parts.down.disabled=now-12<LOW; press(parts.sus,!!pipe.many); parts.key.style.visibility=key==null||k===key&&!(pipe.many&&!held.length&&my.notes)?'hidden':'';
+    parts.oct.textContent=octaveOf(now); parts.up.disabled=now+12>TOP; parts.down.disabled=now-12<LOW; press(parts.sus,!!pipe.many); parts.key.lastChild.textContent=key==null?'':'↩ '+KEYS[key]; parts.key.style.visibility=key==null||k===key&&!(pipe.many&&!held.length&&my.notes)?'hidden':'';
     for(const [a,v] of [['aria-valuenow',now],['aria-valuetext',KEYS[k]+octaveOf(now)]]) svg.setAttribute(a,v);
     parts.why.textContent=!pipe.just?'ET: equal temperament, like a piano.':root==null||pipe.many&&!held.length?'JI: just intonation. The first note you put on sets the key.':`JI: tuned to ${KEYS[root]}, the first note on.`+(pipe.many?'':' Use Sustain to hear others against it.');
   }
@@ -84,7 +84,7 @@ const Ring=(()=>{
     svg.onpointerdown=down;svg.onpointermove=move;svg.onpointerup=lift(true);svg.onpointercancel=lift(false); svg.onkeydown=e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1,PageUp:12,PageDown:-12}[e.key];if(d){e.preventDefault();e.stopPropagation();hop(d)}};
     const b=(id,textContent,ariaLabel,onclick)=>el('button',{id,textContent,ariaLabel,onclick}), oct=el('b');
     parts={sus:b('sus','Sustain','Sustain',sustain),name:b('ringname','','Hear it, or stop',name),down:b('octdown','−','An octave lower',()=>hop(-12)),up:b('octup','+','An octave higher',()=>hop(12)),oct,
-      key:b('ringkey','Back to the key note','Back to the key note',toKey),why:el('span',{className:'soft'})}; parts.key.className='link';
+      key:b('ringkey','','Back to the key note',toKey),why:el('span',{className:'soft'})}; parts.key.className='link'; parts.key.append(el('span',{textContent:'Back to the key note'}),el('b')); // the short one is for Key's panel
     return [el('div',{id:'dial'},svg,el('div',{id:'mid'},parts.sus,parts.name,el('div',{id:'octs'},parts.down,el('span',{},'Octave',oct),parts.up))),
       field('Tuning',el('div',{className:'tune'},segs('Tuning',[[false,'ET'],[true,'JI']],!!pipe.just,v=>{pipe.just=v;put();resound();redo()}),parts.key),parts.why)];
   }

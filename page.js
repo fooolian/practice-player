@@ -8,7 +8,8 @@ const Page=(()=>{
   let zi=null, zv=null, foc=null, by='section', naming=false, of=null, seen=-1, drag=null, first={t:0}; // zi: the section zoomed into; zv: the stretch shown, {a, b}; foc: the lane previous and next follow (null: the whole song)
   /* Which way round the phone is: the tabs go beside the camera. Turned to the right, the camera is on the right. */
   function frame(){H.classList.toggle('phone',on());H.classList.toggle('side',on()&&lying.matches);H.classList.toggle('flip',on()&&lying.matches&&window.orientation===-90);const to=$(on()?'lanes':'whole');if($('seek').parentNode!==to)to.append($('seek'))}
-  frame(); for(const m of [wide,lying])m.addEventListener('change',frame); addEventListener('resize',frame); addEventListener('orientationchange',()=>{frame();setTimeout(()=>{frame();wave()},300)});
+  frame(); // turned: app.js calls it before it draws, or the page would be drawn for the way the phone was (version 43)
+  addEventListener('resize',frame); addEventListener('orientationchange',()=>{frame();setTimeout(()=>{frame();wave()},300)});
   const side=()=>H.classList.contains('side');
 
   /* ---- colours ---- */
@@ -76,7 +77,7 @@ const Page=(()=>{
   }
   const step2=(t,d)=>window.stepBeat(t,d);
   function panel(){
-    const [a,b]=target(), x=dropLoop(), whole=btn('Whole song',()=>{zoomOut();draw()},{go:true}), t=el('div',{className:'fours'},...tools());
+    const [a,b]=target(), x=dropLoop(), whole=btn('',()=>{zoomOut();draw()},{go:true,label:'Zoom out'}), t=el('div',{className:'fours'},...tools()); whole.id='zoomout'; whole.innerHTML=$('zoomin').innerHTML.replace('M10.500 7.800v5.400','');
     $('zoomed').replaceChildren(...(side()?[whole,t]:[el('h3',{},el('span',{textContent:own()?x?.name||'Your loop':called(zi)}),el('span',{className:'soft num',textContent:mmss(a)+' to '+mmss(b)}),whole),edges(),t]));
   }
 
@@ -145,5 +146,5 @@ const Page=(()=>{
   box.addEventListener('pointerup',lift(true)); box.addEventListener('pointercancel',lift(false));
   $('title').addEventListener('click',()=>{if(on()&&!live)$('back').onclick()}); // upright, the name is the way back too
   document.querySelectorAll('[data-list]').forEach(b=>{const was=b.onclick;b.onclick=()=>{if(zv)zoomOut();was()}});
-  return {on,side,show,paint,step,chase,zoomed:()=>!!zv,busy:()=>fing.size>0};
+  return {on,side,frame,show,paint,step,chase,zoomed:()=>!!zv,busy:()=>fing.size>0};
 })();

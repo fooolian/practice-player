@@ -51,13 +51,13 @@ async function inSongTime(t){
     const L=x.slice(),R=x.slice(); w.postMessage({channels:[L,R],rate:RATE,speed:100/t.speed,semitones:-t.semis},[L.buffer,R.buffer])});
   await putTakes((_,ps)=>ps.put(out,[t.id,'song'])).catch(e=>log('changed take not kept: '+e.message)); return out;
 }
-/* A take ready to play: lined up with the song, as loud as the numbers allow, with soft ends. loud: its level in dB, by the same sum as the song's parts. */
+/* A take ready to play: lined up with the song, as loud as the numbers allow, with soft ends. up: by how many dB that turned it up. loud: its level in dB, by the same sum as the song's parts. */
 async function fitTake(t){
   const x=await inSongTime(t), k=t.speed/100, from=Math.round(t.a*RATE), n=Math.max(1,Math.round(t.b*RATE)-from), off=Math.round((LEAD+(t.late-t.nudge)/1000)*k*RATE), data=new Int16Array(n);
   let top=1; for(let i=Math.max(0,-off);i<n&&off+i<x.length;i++) top=Math.max(top,Math.abs(x[off+i]));
   const up=32000/top, have=Math.min(n,x.length-off); for(let i=Math.max(0,-off);i<have;i++) data[i]=x[off+i]*up*Math.min(1,i/FADE,(have-i)/FADE);
   const step=RATE/FINE, env=new Float32Array(Math.ceil(n/step)); for(let j=0;j<env.length;j++){let m=0;for(let i=j*step,e=Math.min(n,i+step);i<e;i+=5)m=Math.max(m,Math.abs(data[i]));env[j]=m/32768}
-  return {from,data,env,...liveOf(data,from)};
+  return {from,data,env,up:20*Math.log10(up),...liveOf(data,from)};
 }
 /* As whenAll does for the song's parts: how loud, and when it's heard. Times are the song's. */
 function liveOf(x,from){
