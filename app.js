@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='43', $=id=>document.getElementById(id);
+const VERSION='44', $=id=>document.getElementById(id);
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const HUES={Drums:'#e8b25c',Bass:'#6f9be8',Guitar:'#e08a62',Piano:'#b9c7f2',Voice:'#4fc3a1',Lead:'#4fc3a1',Soprano:'#f0a3c0',Alto:'#d9b3f5',Bari:'#d9b3f5',Tenor:'#8fd0ee',Beatbox:'#e8b25c',Organ:'#d9b3f5',Horns:'#f0a3c0'};
@@ -82,7 +82,7 @@ $('play').onclick=()=>{restarts=0;if(busy){wanted=!wanted;draw()}else go()}; // 
 $('earlier').onclick=()=>{let p=pos-60/bpm()*4;const l=settings.loop;if(l&&p<l[0])p=l[0];jump(p);tick()};
 $('again').onclick=()=>{ // like a skip-back button: this section's start, or the one before if you're already there
   const l=settings.loop; if(l) jump(l[0]); else{const s=secs(),i=here();jump(pos-s[i].a<1.5&&i?s[i-1].a:s[i].a)} tick()};
-function media(){try{const m=navigator.mediaSession;m.metadata=new MediaMetadata({title:song.title,artist:song.artist||''});m.setActionHandler('play',()=>go(true));m.setActionHandler('pause',()=>go(false));m.setActionHandler('previoustrack',()=>$('again').onclick())}catch(e){}}
+function media(){try{const m=navigator.mediaSession;m.metadata=new MediaMetadata({title:song.title,artist:song.artist||''});m.setActionHandler('play',()=>Ring.outside()||go(true));m.setActionHandler('pause',()=>Ring.outside()||go(false));m.setActionHandler('previoustrack',()=>$('again').onclick())}catch(e){}}
 function tick(){
   if($('player').hidden||!song) return; follow(); if(live){drawLive();return} reviewTick();
   if(playing&&rounds&&my.climb&&!trial&&settings.speed<100){Tempo.bump(1,100);rounds=0}

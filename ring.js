@@ -36,7 +36,7 @@ const Ring=(()=>{
   }
   const give=(notes,secs,soft)=>wake().then(()=>{if(open()){sing(typeof notes==='function'?notes():notes,secs,soft);draw()}});
   const open=()=>!$('notesheet').hidden||!$('keyring').hidden; // in Key's panel too (tempo.js)
-  setInterval(()=>{if(open()&&ctx&&awake===ctx&&!document.hidden)lastUse=Date.now()},5000); // or the player puts the sound to sleep after a minute: a held note would stop, and the next one come late
+  setInterval(()=>{if(ctx&&(holding()||open()&&awake===ctx&&!document.hidden))lastUse=Date.now()},5000); // or the player puts the sound to sleep after a minute: a held note would stop, and the next one come late
   /* ---- the picture ---- */
   function draw(){
     if(!svg||!open()) return; const key=keyNote(), k=now%12, root=pipe.just&&(pipe.many?held.length||finger:1)?rootNow():null, chosen=pipe.many?held:[now];
@@ -91,6 +91,12 @@ const Ring=(()=>{
   /* The rest of the sheet is made afresh when something is picked; the circle and its sound carry on. */
   let kept=null; const redo=()=>{const fresh=$('noterows').querySelectorAll('[aria-label="Tuning"] button'); fresh.forEach((b,i)=>press(b,!!i===!!pipe.just)); draw()};
   const rows=()=>kept||=start(), stop=()=>{sing([]);kept=null;svg=null;finger=null}, again=resound, loud=()=>{for(const s of on)s.g.gain.setTargetAtTime(noteLoud(on.length),ctx.currentTime,.02)};
-  document.addEventListener('visibilitychange',()=>{awake=null;if(document.hidden&&on.length){sing([]);draw()}});
-  return {rows,draw,stop,again,loud,get sounding(){return on.map(s=>({n:s.n,f:s.f}))}};
+  /* With the screen off (version 44): what Sustain holds carries on, as music does, and Play or Pause from outside (the lock screen, headphones, a shortcut on the Action button) turns it off and on. The sound engine stays awake while it's off, for half an hour at most, because iOS may not let a sleeping one wake with the screen off. A note under a finger, or without Sustain, stops. */
+  let away=null, quiet=0; const holding=()=>on.length>0||!!away&&Date.now()-quiet<1800000;
+  const card=()=>{try{const m=navigator.mediaSession,l=on.length?on.map(s=>s.n):away||[];m.metadata=new MediaMetadata({title:l.map(fullName).join(' '),artist:'Pitch pipe'});m.playbackState=on.length?'playing':'paused'}catch(e){}};
+  const outside=()=>{if(!away||playing) return false; if(on.length){quiet=Date.now();sing([],0,true)}else sing(away); log(`note circle, from outside: ${on.length?'on':'off'}, sound ${ctx?.state}`); card(); return true};
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){awake=null; if(!on.length) return; if(pipe.many&&!finger&&open()){away=on.map(s=>s.n);log('note circle: carries on with the screen off');if(!playing)card()}else{sing([]);draw()}}
+    else{awake=null; if(away){away=null;log(`note circle: back, sound ${ctx?.state}`);if(on.length&&ctx?.state!=='running'){for(const s of on)try{s.gone=true;s.g.disconnect();s.o.stop()}catch(e){}on=[]} /* stopped from outside: iOS itself puts the whole sound engine to sleep and wakes it, without telling the page (seen on Julian's iPhone, 28 Dec 2026). Left on, the note would come back with the song */ media();try{navigator.mediaSession.playbackState=playing?'playing':'paused'}catch(e){}draw()}}});
+  return {rows,draw,stop,again,loud,outside,get holding(){return holding()},get sounding(){return on.map(s=>({n:s.n,f:s.f}))}};
 })();

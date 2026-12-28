@@ -110,6 +110,6 @@ async function jump(p){pos=Math.max(0,Math.min(length-.05,p));await change({acti
 async function playAt(p,when){pos=p;await change({active:true,input:p,output:when});playing=true;ran={wall:Date.now(),ctx:ctx.currentTime};seen={t:-1,at:Date.now()}}
 /* The sound's clock falls behind the real one if the phone can't keep up. */
 function checkRun(){if(!ran||!ctx||!playing)return;const w=(Date.now()-ran.wall)/1000,late=w-(ctx.currentTime-ran.ctx);if(w>3)log(`played ${w.toFixed(0)}s, fell behind by ${late.toFixed(2)}s${extras()}`);ran={wall:Date.now(),ctx:ctx.currentTime}}
-setInterval(()=>{if(ctx&&!playing&&!micOn&&ctx.state==='running'&&node&&Date.now()-lastUse>60000)ctx.suspend().catch(()=>{})},5000); // rest when idle; not at once, or the lock screen's play button goes
+setInterval(()=>{if(ctx&&!playing&&!micOn&&ctx.state==='running'&&node&&!Ring.holding&&Date.now()-lastUse>60000)ctx.suspend().catch(()=>{})},5000); // rest when idle; not at once, or the lock screen's play button goes
 let seen={t:-1,at:0};
 const stalled=()=>{if(!playing||!ctx||document.hidden){seen.at=Date.now();return false}if(ctx.currentTime!==seen.t){seen={t:ctx.currentTime,at:Date.now()};return false}return Date.now()-seen.at>2000};
